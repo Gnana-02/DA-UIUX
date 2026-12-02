@@ -10,20 +10,35 @@ const buttonLabel = document.querySelector("#button-label");
 
 const width = canvas.width;
 const height = canvas.height;
+const PLAYER_WIDTH = 58;
+const PLAYER_HEIGHT = 76;
 const keys = new Set();
 const stars = Array.from({ length: 95 }, () => ({
   x: Math.random() * width,
-  y: Math.random() * height,
+  y: Math.random() * 315,
   radius: Math.random() * 1.5 + 0.35,
   alpha: Math.random() * 0.65 + 0.15,
 }));
+const horizonStructures = [
+  { x: 34, width: 30, height: 48 },
+  { x: 93, width: 17, height: 72 },
+  { x: 153, width: 38, height: 39 },
+  { x: 252, width: 24, height: 62 },
+  { x: 332, width: 39, height: 44 },
+  { x: 476, width: 25, height: 60 },
+  { x: 544, width: 40, height: 37 },
+  { x: 636, width: 20, height: 75 },
+  { x: 704, width: 36, height: 47 },
+  { x: 762, width: 21, height: 63 },
+];
 
 const player = {
   x: width / 2,
   y: height - 58,
-  radius: 15,
+  radius: 24,
   speed: 370,
 };
+const playerSprite = createPlayerSprite();
 
 let asteroids = [];
 let score = 0;
@@ -33,11 +48,53 @@ let lastFrame = 0;
 let gameState = "ready";
 
 function drawBackground() {
-  const gradient = context.createLinearGradient(0, 0, 0, height);
-  gradient.addColorStop(0, "#11152a");
-  gradient.addColorStop(1, "#090d1b");
-  context.fillStyle = gradient;
+  const sky = context.createLinearGradient(0, 0, 0, 410);
+  sky.addColorStop(0, "#10142d");
+  sky.addColorStop(0.58, "#292650");
+  sky.addColorStop(1, "#75486b");
+  context.fillStyle = sky;
   context.fillRect(0, 0, width, height);
+
+  const horizonGlow = context.createRadialGradient(400, 355, 10, 400, 355, 370);
+  horizonGlow.addColorStop(0, "rgba(255, 164, 174, 0.24)");
+  horizonGlow.addColorStop(1, "rgba(255, 164, 174, 0)");
+  context.fillStyle = horizonGlow;
+  context.fillRect(0, 110, width, 310);
+
+  context.save();
+  context.globalAlpha = 0.12;
+  context.fillStyle = "#b9a7ff";
+  context.beginPath();
+  context.moveTo(0, 174);
+  context.bezierCurveTo(170, 125, 210, 218, 384, 176);
+  context.bezierCurveTo(550, 132, 633, 123, 800, 171);
+  context.lineTo(800, 207);
+  context.bezierCurveTo(612, 175, 530, 190, 380, 215);
+  context.bezierCurveTo(195, 247, 126, 181, 0, 219);
+  context.closePath();
+  context.fill();
+  context.restore();
+
+  const moonGlow = context.createRadialGradient(650, 104, 22, 650, 104, 100);
+  moonGlow.addColorStop(0, "rgba(190, 210, 255, 0.22)");
+  moonGlow.addColorStop(1, "rgba(190, 210, 255, 0)");
+  context.fillStyle = moonGlow;
+  context.fillRect(545, 0, 210, 210);
+
+  context.save();
+  context.shadowColor = "rgba(200, 215, 255, 0.5)";
+  context.shadowBlur = 28;
+  context.fillStyle = "#d9dcf5";
+  context.beginPath();
+  context.arc(650, 104, 31, 0, Math.PI * 2);
+  context.fill();
+  context.restore();
+  context.fillStyle = "rgba(117, 128, 180, 0.2)";
+  context.beginPath();
+  context.arc(640, 94, 7, 0, Math.PI * 2);
+  context.arc(661, 112, 5, 0, Math.PI * 2);
+  context.arc(648, 121, 3, 0, Math.PI * 2);
+  context.fill();
 
   stars.forEach((star) => {
     context.globalAlpha = star.alpha;
@@ -48,44 +105,278 @@ function drawBackground() {
   });
   context.globalAlpha = 1;
 
-  context.strokeStyle = "rgba(156, 164, 220, 0.07)";
+  context.fillStyle = "#252544";
+  context.beginPath();
+  context.moveTo(0, 342);
+  context.lineTo(72, 299);
+  context.lineTo(141, 334);
+  context.lineTo(238, 284);
+  context.lineTo(319, 335);
+  context.lineTo(419, 292);
+  context.lineTo(510, 331);
+  context.lineTo(596, 276);
+  context.lineTo(689, 327);
+  context.lineTo(755, 294);
+  context.lineTo(800, 318);
+  context.lineTo(800, 403);
+  context.lineTo(0, 403);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#1a1d3b";
+  context.beginPath();
+  context.moveTo(0, 366);
+  context.lineTo(89, 332);
+  context.lineTo(176, 359);
+  context.lineTo(274, 318);
+  context.lineTo(357, 364);
+  context.lineTo(449, 331);
+  context.lineTo(541, 367);
+  context.lineTo(650, 322);
+  context.lineTo(744, 360);
+  context.lineTo(800, 338);
+  context.lineTo(800, 408);
+  context.lineTo(0, 408);
+  context.closePath();
+  context.fill();
+
+  horizonStructures.forEach((structure) => {
+    const base = 390 + (structure.x % 17);
+    const top = base - structure.height;
+    context.fillStyle = "#151a35";
+    context.fillRect(structure.x, top, structure.width, structure.height);
+    context.fillStyle = "rgba(117, 226, 238, 0.62)";
+    for (let windowY = top + 9; windowY < base - 5; windowY += 13) {
+      context.fillRect(structure.x + 5, windowY, 2, 4);
+      if (structure.width > 27) {
+        context.fillRect(structure.x + structure.width - 8, windowY + 3, 2, 4);
+      }
+    }
+    context.fillStyle = "rgba(255, 150, 195, 0.8)";
+    context.fillRect(structure.x + structure.width / 2 - 1, top - 4, 2, 4);
+  });
+
+  const ground = context.createLinearGradient(0, 385, 0, height);
+  ground.addColorStop(0, "#23203f");
+  ground.addColorStop(0.16, "#171b35");
+  ground.addColorStop(1, "#0b1022");
+  context.fillStyle = ground;
+  context.fillRect(0, 386, width, height - 386);
+
+  const groundGlow = context.createRadialGradient(400, 390, 4, 400, 390, 440);
+  groundGlow.addColorStop(0, "rgba(113, 205, 223, 0.23)");
+  groundGlow.addColorStop(1, "rgba(113, 205, 223, 0)");
+  context.fillStyle = groundGlow;
+  context.fillRect(0, 386, width, height - 386);
+
+  context.strokeStyle = "rgba(143, 207, 228, 0.18)";
   context.lineWidth = 1;
-  for (let y = 44; y < height; y += 44) {
+  context.beginPath();
+  context.moveTo(0, 387);
+  context.quadraticCurveTo(400, 374, 800, 387);
+  context.stroke();
+
+  context.save();
+  context.beginPath();
+  context.rect(0, 389, width, height - 389);
+  context.clip();
+  context.strokeStyle = "rgba(139, 173, 224, 0.13)";
+  for (let x = -800; x <= 1600; x += 100) {
     context.beginPath();
-    context.moveTo(0, y);
-    context.lineTo(width, y);
+    context.moveTo(400, 386);
+    context.lineTo(x, height);
     context.stroke();
   }
+
+  for (let y = 408; y < height; y += 25) {
+    const progress = (y - 386) / (height - 386);
+    const halfWidth = progress * 520;
+    context.beginPath();
+    context.moveTo(400 - halfWidth, y);
+    context.lineTo(400 + halfWidth, y);
+    context.stroke();
+  }
+  context.restore();
+
+  context.save();
+  context.shadowColor = "#74dbe2";
+  context.shadowBlur = 12;
+  context.fillStyle = "#74dbe2";
+  [42, 116, 209, 587, 683, 756].forEach((x, index) => {
+    const y = 397 + (index % 2) * 3;
+    context.beginPath();
+    context.ellipse(x, y, 2.5, 1.5, 0, 0, Math.PI * 2);
+    context.fill();
+  });
+  context.restore();
 }
 
-function drawShip() {
+function createPlayerSprite() {
+  const sprite = document.createElement("canvas");
+  sprite.width = 96;
+  sprite.height = 126;
+  const spriteContext = sprite.getContext("2d");
+  const drawRoundRect = (x, y, rectWidth, rectHeight, radius, fill, stroke) => {
+    spriteContext.beginPath();
+    spriteContext.moveTo(x + radius, y);
+    spriteContext.lineTo(x + rectWidth - radius, y);
+    spriteContext.quadraticCurveTo(x + rectWidth, y, x + rectWidth, y + radius);
+    spriteContext.lineTo(x + rectWidth, y + rectHeight - radius);
+    spriteContext.quadraticCurveTo(x + rectWidth, y + rectHeight, x + rectWidth - radius, y + rectHeight);
+    spriteContext.lineTo(x + radius, y + rectHeight);
+    spriteContext.quadraticCurveTo(x, y + rectHeight, x, y + rectHeight - radius);
+    spriteContext.lineTo(x, y + radius);
+    spriteContext.quadraticCurveTo(x, y, x + radius, y);
+    spriteContext.closePath();
+    spriteContext.fillStyle = fill;
+    spriteContext.fill();
+    if (stroke) {
+      spriteContext.strokeStyle = stroke;
+      spriteContext.lineWidth = 2;
+      spriteContext.stroke();
+    }
+  };
+
+  const aura = spriteContext.createRadialGradient(48, 65, 8, 48, 65, 56);
+  aura.addColorStop(0, "rgba(120, 223, 239, 0.18)");
+  aura.addColorStop(1, "rgba(120, 223, 239, 0)");
+  spriteContext.fillStyle = aura;
+  spriteContext.fillRect(0, 0, sprite.width, sprite.height);
+
+  spriteContext.fillStyle = "rgba(5, 9, 24, 0.48)";
+  spriteContext.beginPath();
+  spriteContext.ellipse(48, 115, 25, 5, 0, 0, Math.PI * 2);
+  spriteContext.fill();
+
+  drawRoundRect(14, 53, 18, 38, 7, "#554a86", "#b8a2f5");
+  spriteContext.fillStyle = "#71dce7";
+  spriteContext.fillRect(18, 61, 4, 17);
+  spriteContext.fillStyle = "#ff9bbd";
+  spriteContext.fillRect(24, 61, 4, 9);
+
+  drawRoundRect(29, 82, 16, 25, 7, "#c8c8ed", "#f0e9ff");
+  drawRoundRect(51, 82, 16, 25, 7, "#c8c8ed", "#f0e9ff");
+  drawRoundRect(27, 101, 21, 12, 5, "#7564b2", "#d9caff");
+  drawRoundRect(49, 101, 21, 12, 5, "#7564b2", "#d9caff");
+  spriteContext.fillStyle = "#67dbe5";
+  spriteContext.fillRect(31, 108, 13, 2);
+  spriteContext.fillRect(53, 108, 13, 2);
+
+  spriteContext.save();
+  spriteContext.lineCap = "round";
+  spriteContext.lineJoin = "round";
+  spriteContext.strokeStyle = "#d6d3f0";
+  spriteContext.lineWidth = 13;
+  spriteContext.beginPath();
+  spriteContext.moveTo(31, 57);
+  spriteContext.lineTo(22, 75);
+  spriteContext.lineTo(26, 84);
+  spriteContext.moveTo(65, 57);
+  spriteContext.lineTo(74, 73);
+  spriteContext.lineTo(70, 82);
+  spriteContext.stroke();
+  spriteContext.strokeStyle = "#8c7bd0";
+  spriteContext.lineWidth = 4;
+  spriteContext.beginPath();
+  spriteContext.moveTo(17, 74);
+  spriteContext.lineTo(25, 78);
+  spriteContext.moveTo(71, 77);
+  spriteContext.lineTo(79, 73);
+  spriteContext.stroke();
+  spriteContext.restore();
+
+  const suit = spriteContext.createLinearGradient(30, 48, 67, 91);
+  suit.addColorStop(0, "#eeeaff");
+  suit.addColorStop(1, "#aaa9dc");
+  drawRoundRect(29, 47, 38, 43, 13, suit, "#f7f1ff");
+
+  drawRoundRect(39, 61, 18, 18, 5, "#37385f", "#83e5ed");
+  spriteContext.save();
+  spriteContext.shadowColor = "#62e2ef";
+  spriteContext.shadowBlur = 9;
+  spriteContext.fillStyle = "#7de8ee";
+  spriteContext.beginPath();
+  spriteContext.arc(48, 70, 4, 0, Math.PI * 2);
+  spriteContext.fill();
+  spriteContext.restore();
+  spriteContext.fillStyle = "#7b6ac1";
+  spriteContext.beginPath();
+  spriteContext.arc(34, 56, 3, 0, Math.PI * 2);
+  spriteContext.arc(62, 56, 3, 0, Math.PI * 2);
+  spriteContext.fill();
+
+  spriteContext.strokeStyle = "#eeeaff";
+  spriteContext.lineWidth = 4;
+  spriteContext.beginPath();
+  spriteContext.moveTo(48, 13);
+  spriteContext.lineTo(48, 5);
+  spriteContext.stroke();
+  spriteContext.fillStyle = "#ff9abb";
+  spriteContext.beginPath();
+  spriteContext.arc(48, 5, 4, 0, Math.PI * 2);
+  spriteContext.fill();
+
+  const helmet = spriteContext.createLinearGradient(28, 16, 66, 52);
+  helmet.addColorStop(0, "#fffaff");
+  helmet.addColorStop(1, "#aaa6df");
+  spriteContext.save();
+  spriteContext.shadowColor = "rgba(170, 151, 255, 0.72)";
+  spriteContext.shadowBlur = 14;
+  spriteContext.fillStyle = helmet;
+  spriteContext.beginPath();
+  spriteContext.ellipse(48, 34, 24, 23, 0, 0, Math.PI * 2);
+  spriteContext.fill();
+  spriteContext.restore();
+  spriteContext.strokeStyle = "#fffaff";
+  spriteContext.lineWidth = 2;
+  spriteContext.beginPath();
+  spriteContext.ellipse(48, 34, 24, 23, 0, 0, Math.PI * 2);
+  spriteContext.stroke();
+
+  const visor = spriteContext.createLinearGradient(32, 23, 63, 46);
+  visor.addColorStop(0, "#334d78");
+  visor.addColorStop(0.52, "#202b50");
+  visor.addColorStop(1, "#151b37");
+  spriteContext.fillStyle = visor;
+  spriteContext.beginPath();
+  spriteContext.ellipse(48, 35, 18, 15, 0, 0, Math.PI * 2);
+  spriteContext.fill();
+  spriteContext.strokeStyle = "rgba(117, 230, 239, 0.78)";
+  spriteContext.lineWidth = 1.5;
+  spriteContext.stroke();
+
+  spriteContext.save();
+  spriteContext.globalAlpha = 0.82;
+  spriteContext.strokeStyle = "#a3f4f1";
+  spriteContext.lineWidth = 2;
+  spriteContext.beginPath();
+  spriteContext.quadraticCurveTo(41, 22, 35, 30);
+  spriteContext.stroke();
+  spriteContext.fillStyle = "#ffffff";
+  spriteContext.beginPath();
+  spriteContext.ellipse(57, 29, 2.2, 1.4, -0.5, 0, Math.PI * 2);
+  spriteContext.fill();
+  spriteContext.restore();
+
+  return sprite;
+}
+
+function drawPlayer() {
+  const bob = Math.sin(elapsed * 3.2) * 1.5;
   context.save();
-  context.translate(player.x, player.y);
-  context.shadowColor = "rgba(164, 139, 250, 0.75)";
-  context.shadowBlur = 18;
-
-  context.fillStyle = "#bcaaff";
+  context.fillStyle = "rgba(5, 9, 24, 0.38)";
   context.beginPath();
-  context.moveTo(0, -19);
-  context.lineTo(15, 15);
-  context.lineTo(0, 9);
-  context.lineTo(-15, 15);
-  context.closePath();
+  context.ellipse(player.x, player.y + PLAYER_HEIGHT / 2 - 3, PLAYER_WIDTH * 0.38, 4, 0, 0, Math.PI * 2);
   context.fill();
-
-  context.shadowBlur = 0;
-  context.fillStyle = "#f4efff";
-  context.beginPath();
-  context.ellipse(0, 0, 4, 8, 0, 0, Math.PI * 2);
-  context.fill();
-
-  context.fillStyle = "#6be1e6";
-  context.beginPath();
-  context.moveTo(-5, 15);
-  context.lineTo(0, 24 + Math.random() * 5);
-  context.lineTo(5, 15);
-  context.closePath();
-  context.fill();
+  context.shadowColor = "rgba(154, 134, 255, 0.42)";
+  context.shadowBlur = 12;
+  context.drawImage(
+    playerSprite,
+    player.x - PLAYER_WIDTH / 2,
+    player.y - PLAYER_HEIGHT / 2 + bob,
+    PLAYER_WIDTH,
+    PLAYER_HEIGHT,
+  );
   context.restore();
 }
 
@@ -118,7 +409,7 @@ function drawAsteroid(asteroid) {
 function drawScene() {
   drawBackground();
   asteroids.forEach(drawAsteroid);
-  drawShip();
+  drawPlayer();
 }
 
 function createAsteroid() {
@@ -143,7 +434,10 @@ function update(delta) {
   let direction = 0;
   if (keys.has("ArrowLeft") || keys.has("a")) direction -= 1;
   if (keys.has("ArrowRight") || keys.has("d")) direction += 1;
-  player.x = Math.max(player.radius, Math.min(width - player.radius, player.x + direction * player.speed * delta));
+  player.x = Math.max(
+    PLAYER_WIDTH / 2,
+    Math.min(width - PLAYER_WIDTH / 2, player.x + direction * player.speed * delta),
+  );
 
   spawnTimer -= delta;
   if (spawnTimer <= 0) {
@@ -156,7 +450,7 @@ function update(delta) {
     asteroid.rotation += asteroid.spin * delta;
     const dx = asteroid.x - player.x;
     const dy = asteroid.y - player.y;
-    if (Math.hypot(dx, dy) < asteroid.radius + player.radius * 0.72) {
+    if (Math.hypot(dx, dy) < asteroid.radius + player.radius * 0.86) {
       endGame();
       return;
     }
@@ -223,8 +517,8 @@ canvas.addEventListener("pointermove", (event) => {
   if (gameState !== "playing") return;
   const bounds = canvas.getBoundingClientRect();
   player.x = Math.max(
-    player.radius,
-    Math.min(width - player.radius, ((event.clientX - bounds.left) / bounds.width) * width),
+    PLAYER_WIDTH / 2,
+    Math.min(width - PLAYER_WIDTH / 2, ((event.clientX - bounds.left) / bounds.width) * width),
   );
 });
 
