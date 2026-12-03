@@ -67,6 +67,36 @@ button {
   font-size: 1.25rem;
 }
 
+.sound-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: #e7e8f7;
+  background: rgba(255, 255, 255, 0.035);
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 600;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.sound-toggle:hover {
+  border-color: rgba(192, 201, 255, 0.32);
+  background: rgba(255, 255, 255, 0.075);
+}
+
+.sound-toggle:focus-visible {
+  outline: 3px solid #d5c8ff;
+  outline-offset: 3px;
+}
+
+.sound-icon {
+  color: #b6a1ff;
+  font-size: 1rem;
+}
+
 .header-note,
 .page-note {
   color: var(--muted);
@@ -337,12 +367,23 @@ canvas {
   }
 
   .game-header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    row-gap: 2px;
     margin-bottom: 19px;
   }
 
   .header-note {
-    max-width: 145px;
-    text-align: right;
+    grid-column: 1;
+    margin: 0;
+    max-width: none;
+    text-align: left;
+  }
+
+  .sound-toggle {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    padding: 7px 9px;
   }
 
   .game-panel {

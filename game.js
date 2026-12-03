@@ -8,6 +8,8 @@ const timerElement = document.querySelector("#game-timer");
 const levelElement = document.querySelector("#game-level");
 const gameStatusCard = document.querySelector("#game-status-card");
 const gameStatusElement = document.querySelector("#game-status");
+const soundToggleButton = document.querySelector("#sound-toggle");
+const soundLabel = document.querySelector("#sound-label");
 const overlay = document.querySelector("#game-overlay");
 const overlayKicker = document.querySelector("#overlay-kicker");
 const overlayTitle = document.querySelector("#overlay-title");
@@ -79,9 +81,15 @@ let collectibles = [];
 let score = 0;
 let collectibleScore = 0;
 let health = PLAYER_MAX_HEALTH;
+let currentLevel = 1;
 let elapsed = 0;
 let animationTime = 0;
 let invulnerabilityTime = 0;
+let audioContext = null;
+let masterGain = null;
+let musicTimer = null;
+let musicStep = 0;
+let isMuted = false;
 let spawnTimer = 0;
 let enemySpawnTimer = 0;
 let collectibleSpawnTimer = 0;
@@ -754,7 +762,10 @@ function updateEnemyPositions(delta) {
 function renderScore() {
   score = Math.floor(elapsed * 10) + collectibleScore;
   scoreElement.textContent = String(score).padStart(4, "0");
-  levelElement.textContent = String(Math.floor(score / LEVEL_SCORE_STEP) + 1).padStart(2, "0");
+  const nextLevel = Math.floor(score / LEVEL_SCORE_STEP) + 1;
+  if (nextLevel > currentLevel && gameState === "playing") playSound("level");
+  currentLevel = nextLevel;
+  levelElement.textContent = String(currentLevel).padStart(2, "0");
 }
 
 function renderHealth() {
@@ -781,8 +792,87 @@ function damagePlayer() {
   if (gameState !== "playing" || invulnerabilityTime > 0) return;
   health = Math.max(0, health - 1);
   invulnerabilityTime = DAMAGE_COOLDOWN;
+  playSound("collision");
   renderHealth();
   if (health === 0) endGame();
+}
+
+function initializeAudio() {
+  if (!audioContext) {
+    audioContext = new window.AudioContext();
+    masterGain = audioContext.createGain();
+    masterGain.gain.value = isMuted ? 0 : 0.65;
+    masterGain.connect(audioContext.destination);
+  }
+  if (audioContext.state === "suspended") audioContext.resume();
+}
+
+function playTone(startFrequency, endFrequency, duration, waveform, volume, delay = 0) {
+  const startTime = audioContext.currentTime + delay;
+  const oscillator = audioContext.createOscillator();
+  const envelope = audioContext.createGain();
+  oscillator.type = waveform;
+  oscillator.frequency.setValueAtTime(startFrequency, startTime);
+  oscillator.frequency.exponentialRampToValueAtTime(endFrequency, startTime + duration);
+  envelope.gain.setValueAtTime(0.0001, startTime);
+  envelope.gain.exponentialRampToValueAtTime(volume, startTime + 0.02);
+  envelope.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+  oscillator.connect(envelope);
+  envelope.connect(masterGain);
+  oscillator.start(startTime);
+  oscillator.stop(startTime + duration);
+}
+
+function playSound(sound) {
+  if (isMuted) return;
+  initializeAudio();
+  if (sound === "jump") {
+    playTone(190, 520, 0.16, "triangle", 0.14);
+  } else if (sound === "coin") {
+    playTone(660, 1050, 0.16, "sine", 0.14);
+    playTone(880, 1320, 0.18, "sine", 0.1, 0.07);
+  } else if (sound === "collect") {
+    playTone(480, 880, 0.2, "sine", 0.11);
+  } else if (sound === "collision") {
+    playTone(180, 55, 0.28, "sawtooth", 0.16);
+  } else if (sound === "level") {
+    playTone(440, 660, 0.24, "triangle", 0.13);
+    playTone(660, 990, 0.32, "triangle", 0.1, 0.14);
+  }
+}
+
+function playMusicStep() {
+  if (isMuted || !audioContext) return;
+  const notes = [261.63, 329.63, 392, 329.63, 220, 261.63, 349.23, 293.66];
+  const note = notes[musicStep % notes.length];
+  playTone(note, note * 1.005, 0.42, "sine", 0.035);
+  if (musicStep % 4 === 0) playTone(note / 2, note / 2, 0.72, "triangle", 0.025);
+  musicStep += 1;
+}
+
+function startMusic() {
+  if (musicTimer !== null) return;
+  initializeAudio();
+  musicStep = 0;
+  playMusicStep();
+  musicTimer = window.setInterval(playMusicStep, 460);
+}
+
+function stopMusic() {
+  if (musicTimer === null) return;
+  window.clearInterval(musicTimer);
+  musicTimer = null;
+}
+
+function updateSoundButton() {
+  const label = isMuted ? "Unmute" : "Mute";
+  soundLabel.textContent = label;
+  soundToggleButton.setAttribute("aria-label", `${label} audio`);
+  soundToggleButton.setAttribute("aria-pressed", String(isMuted));
+  soundToggleButton.dataset.muted = String(isMuted);
+  if (masterGain) {
+    masterGain.gain.setTargetAtTime(isMuted ? 0 : 0.65, audioContext.currentTime, 0.03);
+  }
 }
 
 function addCollectedScore(points) {
@@ -876,6 +966,7 @@ function update(delta) {
       bottom: collectible.y + collectible.height / 2,
     };
     if (rectanglesOverlap(playerBounds, collectibleBounds)) {
+      playSound(collectible.type === "coin" ? "coin" : "collect");
       addCollectedScore(collectible.value);
     } else {
       remainingCollectibles.push(collectible);
@@ -913,6 +1004,7 @@ function startGame() {
   enemies = createEnemyFormation();
   elapsed = 0;
   collectibleScore = 0;
+  currentLevel = 1;
   health = PLAYER_MAX_HEALTH;
   invulnerabilityTime = 0;
   spawnTimer = 0.65;
@@ -929,11 +1021,13 @@ function startGame() {
   gameState = "playing";
   overlay.classList.add("is-hidden");
   lastFrame = performance.now();
+  startMusic();
   drawScene();
 }
 
 function endGame() {
   gameState = "over";
+  stopMusic();
   setGameStatus("over");
   keys.clear();
   player.animationState = "idle";
@@ -948,11 +1042,19 @@ function endGame() {
 
 playButton.addEventListener("click", startGame);
 
+soundToggleButton.addEventListener("click", () => {
+  isMuted = !isMuted;
+  updateSoundButton();
+  if (!isMuted && gameState === "playing") startMusic();
+});
+
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
+  const wasPressed = keys.has(key);
   if (["arrowleft", "arrowright", "arrowup", "arrowdown", "w", "a", "s", "d", "shift"].includes(key)) {
     event.preventDefault();
     keys.add(key);
+    if (!wasPressed && ["arrowup", "w"].includes(key) && gameState === "playing") playSound("jump");
   }
   if (key === " " && gameState !== "playing") {
     event.preventDefault();
@@ -985,5 +1087,6 @@ renderScore();
 renderTimer();
 renderHealth();
 setGameStatus("ready");
+updateSoundButton();
 drawScene();
 requestAnimationFrame(frame);
