@@ -431,13 +431,21 @@ function update(delta) {
   score = Math.floor(elapsed * 10);
   scoreElement.textContent = String(score).padStart(4, "0");
 
-  let direction = 0;
-  if (keys.has("ArrowLeft") || keys.has("a")) direction -= 1;
-  if (keys.has("ArrowRight") || keys.has("d")) direction += 1;
-  player.x = Math.max(
-    PLAYER_WIDTH / 2,
-    Math.min(width - PLAYER_WIDTH / 2, player.x + direction * player.speed * delta),
-  );
+  let directionX = 0;
+  let directionY = 0;
+  if (keys.has("arrowleft") || keys.has("a")) directionX -= 1;
+  if (keys.has("arrowright") || keys.has("d")) directionX += 1;
+  if (keys.has("arrowup") || keys.has("w")) directionY -= 1;
+  if (keys.has("arrowdown") || keys.has("s")) directionY += 1;
+
+  const movementLength = Math.hypot(directionX, directionY);
+  if (movementLength > 0) {
+    const movement = (player.speed * delta) / movementLength;
+    player.x += directionX * movement;
+    player.y += directionY * movement;
+  }
+  player.x = Math.max(PLAYER_WIDTH / 2, Math.min(width - PLAYER_WIDTH / 2, player.x));
+  player.y = Math.max(PLAYER_HEIGHT / 2, Math.min(height - PLAYER_HEIGHT / 2, player.y));
 
   spawnTimer -= delta;
   if (spawnTimer <= 0) {
@@ -498,7 +506,7 @@ playButton.addEventListener("click", startGame);
 
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
-  if (["arrowleft", "arrowright", "a", "d"].includes(key)) {
+  if (["arrowleft", "arrowright", "arrowup", "arrowdown", "w", "a", "s", "d"].includes(key)) {
     event.preventDefault();
     keys.add(key);
   }
