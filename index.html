@@ -160,7 +160,27 @@
               <p id="overlay-copy">
                 Dodge incoming rocks and collect coins, stars, and bonus gems.
               </p>
-              <div class="game-over-stats" id="game-over-stats" hidden>
+              <div
+                class="achievement-card"
+                id="achievement-card"
+                role="status"
+                aria-live="polite"
+                hidden
+              >
+                <span class="achievement-icon" aria-hidden="true">✦</span>
+                <span class="achievement-copy">
+                  <span class="achievement-kicker">ACHIEVEMENT UNLOCKED</span>
+                  <strong class="achievement-name">Emberfall Champion</strong>
+                  <span class="achievement-description">Defeated the Emberfall Warden</span>
+                </span>
+              </div>
+              <div
+                class="game-over-stats"
+                id="game-over-stats"
+                role="group"
+                aria-label="Final run summary"
+                hidden
+              >
                 <div class="game-over-stat">
                   <span class="game-over-stat-label">FINAL SCORE</span>
                   <span class="game-over-stat-value" id="final-score">0000</span>
@@ -168,6 +188,14 @@
                 <div class="game-over-stat">
                   <span class="game-over-stat-label">LEVEL REACHED</span>
                   <span class="game-over-stat-value" id="final-level">01</span>
+                </div>
+                <div class="game-over-stat">
+                  <span class="game-over-stat-label">COINS</span>
+                  <span class="game-over-stat-value" id="final-coins">00</span>
+                </div>
+                <div class="game-over-stat">
+                  <span class="game-over-stat-label">REWARDS</span>
+                  <span class="game-over-stat-value" id="final-rewards">00</span>
                 </div>
               </div>
               <button class="play-button" id="play-button" type="button">
