@@ -77,6 +77,7 @@ const LEVEL_THREE_BOOST_COOLDOWN = 8;
 const LEVEL_THREE_SHIELD_DURATION = 2.5;
 const LEVEL_THREE_SHIELD_COOLDOWN = 10;
 const LEVEL_SCORE_STEP = 250;
+const MAX_GAME_LEVEL = 3;
 const LEVEL_THREE_OBSTACLES = [
   { x: 255, y: 222, radius: 21, phase: 0.4 },
   { x: 486, y: 296, radius: 24, phase: 2.1 },
@@ -2298,7 +2299,10 @@ function renderScore() {
   const formattedScore = String(score).padStart(4, "0");
   if (scoreElement.textContent !== formattedScore) scoreElement.textContent = formattedScore;
   const previousLevel = currentLevel;
-  const nextLevel = Math.floor(score / LEVEL_SCORE_STEP) + 1;
+  const nextLevel = Math.min(
+    MAX_GAME_LEVEL,
+    Math.floor(score / LEVEL_SCORE_STEP) + 1,
+  );
   if (nextLevel > currentLevel && isGameActive()) playSound("level");
   if (previousLevel < 3 && nextLevel >= 3) {
     levelThreeStartTime = animationTime;
@@ -2358,12 +2362,19 @@ function renderMissionObjectives() {
 }
 
 function renderCompletionProgress() {
-  const survivalProgressValue = Math.min(getLevelThreeElapsed() / OBJECTIVE_SURVIVAL_SECONDS, 1);
-  const rewardsProgressValue = Math.min(
-    levelThreeRewardsCollected / LEVEL_THREE_OBJECTIVE_REWARDS,
-    1,
-  );
-  const percentage = Math.round(((survivalProgressValue + rewardsProgressValue) / 2) * 100);
+  let percentage;
+  if (boss.active || boss.defeated) {
+    percentage = boss.defeated
+      ? 100
+      : Math.round(((BOSS_MAX_HEALTH - boss.health) / BOSS_MAX_HEALTH) * 100);
+  } else {
+    const survivalProgressValue = Math.min(getLevelThreeElapsed() / OBJECTIVE_SURVIVAL_SECONDS, 1);
+    const rewardsProgressValue = Math.min(
+      levelThreeRewardsCollected / LEVEL_THREE_OBJECTIVE_REWARDS,
+      1,
+    );
+    percentage = Math.round(((survivalProgressValue + rewardsProgressValue) / 2) * 100);
+  }
   completionValueElement.textContent = `${percentage}%`;
   completionMeter.setAttribute("aria-valuenow", String(percentage));
   completionMeter.setAttribute("aria-valuetext", `${percentage}% complete`);
@@ -2406,6 +2417,44 @@ function renderActivePowerUps() {
     "aria-label",
     activePowerUps.length ? `Active power-ups: ${activePowerUps.join(", ")}` : "No active power-ups",
   );
+}
+
+function renderBossHealth() {
+  const formattedHealth = `${boss.health} / ${BOSS_MAX_HEALTH}`;
+  const percentage = (boss.health / BOSS_MAX_HEALTH) * 100;
+  const phaseLabel = boss.mode === "intro"
+    ? "ENTERING THE ARENA"
+    : boss.mode === "telegraph"
+      ? `WARNING: ${BOSS_ATTACK_LABELS[boss.pattern]}`
+      : boss.mode === "attack"
+        ? BOSS_ATTACK_LABELS[boss.pattern]
+        : boss.mode === "exposed"
+          ? "CORE EXPOSED - FIRE!"
+          : "EMBERFALL WARDEN";
+  bossHud.hidden = !boss.active;
+  bossPhaseElement.dataset.state = boss.mode;
+  if (bossPhaseElement.textContent !== phaseLabel) bossPhaseElement.textContent = phaseLabel;
+  if (bossHealthValueElement.textContent !== formattedHealth) {
+    bossHealthValueElement.textContent = formattedHealth;
+  }
+  if (bossHealthFill.style.width !== `${percentage}%`) {
+    bossHealthFill.style.width = `${percentage}%`;
+  }
+  bossHealthMeter.setAttribute("aria-valuenow", String(boss.health));
+  bossHealthMeter.setAttribute("aria-valuetext", `${boss.health} of ${BOSS_MAX_HEALTH} boss health`);
+  const instructions = boss.mode === "exposed"
+    ? "CORE OPEN - hold X or FIRE to attack"
+    : boss.mode === "telegraph" && boss.pattern === "fan"
+      ? "Sidestep the marked fan, then fire on the open core"
+      : boss.mode === "telegraph" && boss.pattern === "rain"
+        ? "Leave the glowing lanes before cinders fall"
+        : boss.mode === "telegraph" && boss.pattern === "ring"
+          ? "Use the marked safe gap to cross the ash ring"
+          : "Dodge the attack, then fire when the core opens";
+  if (bossInstructionElement.textContent !== instructions) {
+    bossInstructionElement.textContent = instructions;
+  }
+  renderCompletionProgress();
 }
 
 function renderTimer() {
@@ -2671,6 +2720,20 @@ function playSound(sound) {
   } else if (sound === "level") {
     playTone(440, 660, 0.24, "triangle", 0.13);
     playTone(660, 990, 0.32, "triangle", 0.1, 0.14);
+  } else if (sound === "boss-start") {
+    playTone(190, 95, 0.48, "sawtooth", 0.14);
+    playTone(280, 140, 0.6, "triangle", 0.1, 0.14);
+  } else if (sound === "boss-warning") {
+    playTone(420, 230, 0.22, "square", 0.06);
+  } else if (sound === "boss-fire") {
+    playTone(260, 110, 0.2, "sawtooth", 0.1);
+  } else if (sound === "boss-hit") {
+    playTone(560, 250, 0.12, "triangle", 0.09);
+  } else if (sound === "boss-defeat") {
+    playTone(520, 160, 0.55, "triangle", 0.13);
+    playTone(780, 260, 0.7, "sine", 0.1, 0.12);
+  } else if (sound === "player-fire") {
+    playTone(760, 420, 0.09, "sine", 0.045);
   } else if (sound === "victory") {
     playTone(523, 784, 0.28, "triangle", 0.14);
     playTone(784, 1047, 0.38, "triangle", 0.12, 0.16);
@@ -2740,6 +2803,228 @@ function applyCollectibleEffect(type) {
   renderActivePowerUps();
 }
 
+function startBossFight() {
+  if (boss.active || boss.defeated) return;
+  boss.active = true;
+  boss.health = BOSS_MAX_HEALTH;
+  boss.mode = "intro";
+  boss.modeTime = 1.45;
+  boss.attackIndex = 0;
+  boss.x = width / 2;
+  boss.y = -82;
+  boss.hitFlash = 0;
+  boss.targetLanes = [];
+  playerProjectiles = [];
+  bossProjectiles = [];
+  playerShotCooldown = 0;
+  asteroids = [];
+  enemies = [];
+  collectibles = [];
+  spawnTimer = Number.POSITIVE_INFINITY;
+  enemySpawnTimer = Number.POSITIVE_INFINITY;
+  collectibleSpawnTimer = Number.POSITIVE_INFINITY;
+  player.x = width / 2;
+  player.y = height - 55;
+  player.jumpHeight = 0;
+  player.jumpVelocity = 0;
+  player.jumpsUsed = 0;
+  player.boostTime = 0;
+  player.boostCooldown = 0;
+  player.shieldTime = 0;
+  player.shieldCooldown = 0;
+  health = PLAYER_MAX_HEALTH;
+  invulnerabilityTime = 1.8;
+  renderHealth();
+  renderActivePowerUps();
+  touchFireButton.hidden = false;
+  renderBossHealth();
+  spawnShockwave(width / 2, height / 2, "rgba(255, 139, 76, 0.9)", 168, 0.8);
+  playSound("boss-start");
+}
+
+function beginBossTelegraph() {
+  boss.mode = "telegraph";
+  boss.modeTime = BOSS_WARNING_DURATION;
+  boss.pattern = BOSS_ATTACK_PATTERNS[boss.attackIndex % BOSS_ATTACK_PATTERNS.length];
+  boss.attackIndex += 1;
+  boss.targetAngle = Math.atan2(player.y - boss.y, player.x - boss.x);
+  boss.targetLanes = [
+    Math.max(34, Math.min(width - 34, player.x - 118)),
+    Math.max(34, Math.min(width - 34, player.x)),
+    Math.max(34, Math.min(width - 34, player.x + 118)),
+  ];
+  renderBossHealth();
+  playSound("boss-warning");
+}
+
+function launchBossAttack() {
+  boss.mode = "attack";
+  boss.modeTime = 0.38;
+  const originX = boss.x;
+  const originY = boss.y + 38;
+  const addProjectile = (angle, speed, radius = 9, color = "#ff754d") => {
+    bossProjectiles.push({
+      x: originX,
+      y: originY,
+      velocityX: Math.cos(angle) * speed,
+      velocityY: Math.sin(angle) * speed,
+      radius,
+      color,
+    });
+  };
+
+  if (boss.pattern === "fan") {
+    for (const spread of [-0.28, 0, 0.28]) {
+      addProjectile(boss.targetAngle + spread, 228, 9);
+    }
+  } else if (boss.pattern === "rain") {
+    for (const laneX of boss.targetLanes) {
+      bossProjectiles.push({
+        x: laneX,
+        y: 154,
+        velocityX: Math.max(-35, Math.min(35, (laneX - boss.x) * 0.08)),
+        velocityY: 285,
+        radius: 11,
+        color: "#ff9b52",
+      });
+    }
+  } else {
+    const projectileCount = 12;
+    for (let index = 0; index < projectileCount; index += 1) {
+      const angle = (index / projectileCount) * Math.PI * 2;
+      const angleToGap = Math.atan2(
+        Math.sin(angle - boss.targetAngle),
+        Math.cos(angle - boss.targetAngle),
+      );
+      if (Math.abs(angleToGap) < 0.48) continue;
+      addProjectile(angle, 194, 8, "#ff9b68");
+    }
+  }
+  renderBossHealth();
+  playSound("boss-fire");
+}
+
+function firePlayerShot() {
+  if (!boss.active || !isGameActive() || playerShotCooldown > 0) return;
+  const dx = boss.x - player.x;
+  const dy = boss.y - player.y;
+  const distance = Math.max(1, Math.hypot(dx, dy));
+  const speed = 650;
+  playerProjectiles.push({
+    x: player.x,
+    y: player.y - PLAYER_HEIGHT * 0.42 - player.jumpHeight,
+    velocityX: (dx / distance) * speed,
+    velocityY: (dy / distance) * speed,
+    radius: 5,
+  });
+  playerShotCooldown = BOSS_PLAYER_SHOT_COOLDOWN;
+  playSound("player-fire");
+}
+
+function applyBossHit() {
+  if (boss.mode !== "exposed") {
+    spawnParticles(boss.x, boss.y - 8, "#ffd89a", 5, 90);
+    return;
+  }
+  boss.health = Math.max(0, boss.health - 1);
+  boss.hitFlash = 0.14;
+  spawnParticles(boss.x, boss.y - 8, "#a9ffe1", 10, 130);
+  spawnShockwave(boss.x, boss.y - 8, "rgba(140, 255, 220, 0.9)", 42, 0.24);
+  playSound("boss-hit");
+  renderBossHealth();
+  if (boss.health === 0) {
+    boss.active = false;
+    boss.defeated = true;
+    boss.mode = "defeated";
+    bossProjectiles = [];
+    playerProjectiles = [];
+    touchFireButton.hidden = true;
+    bossHud.hidden = true;
+    spawnParticles(boss.x, boss.y, "#ffc66f", 44, 260);
+    spawnShockwave(boss.x, boss.y, "rgba(255, 199, 111, 0.95)", 190, 0.8);
+    playSound("boss-defeat");
+  }
+}
+
+function updateBoss(delta) {
+  if (!boss.active) return;
+  boss.hitFlash = Math.max(0, boss.hitFlash - delta);
+  playerShotCooldown = Math.max(0, playerShotCooldown - delta);
+  if (boss.mode === "intro") {
+    const progress = 1 - boss.modeTime / 1.45;
+    boss.y = -82 + (112 + 82) * Math.min(progress, 1);
+    boss.modeTime -= delta;
+    if (boss.modeTime <= 0) beginBossTelegraph();
+  } else {
+    boss.x = width / 2 + Math.sin(animationTime * 0.72) * 148;
+    boss.y = 112 + Math.sin(animationTime * 1.9) * 8;
+    boss.modeTime -= delta;
+    if (boss.mode === "telegraph" && boss.modeTime <= 0) {
+      launchBossAttack();
+    } else if (boss.mode === "attack" && boss.modeTime <= 0) {
+      boss.mode = "exposed";
+      boss.modeTime = BOSS_EXPOSED_DURATION;
+      renderBossHealth();
+    } else if (boss.mode === "exposed" && boss.modeTime <= 0) {
+      beginBossTelegraph();
+    }
+  }
+
+  if (keys.has("x")) firePlayerShot();
+
+  const bossBounds = {
+    left: boss.x - boss.width * 0.38,
+    right: boss.x + boss.width * 0.38,
+    top: boss.y - boss.height * 0.38,
+    bottom: boss.y + boss.height * 0.42,
+  };
+  const remainingPlayerShots = [];
+  for (const projectile of playerProjectiles) {
+    projectile.x += projectile.velocityX * delta;
+    projectile.y += projectile.velocityY * delta;
+    if (
+      projectile.x < -projectile.radius ||
+      projectile.x > width + projectile.radius ||
+      projectile.y < -projectile.radius ||
+      projectile.y > height + projectile.radius
+    ) {
+      continue;
+    }
+    if (circleOverlapsRectangle(projectile, bossBounds)) {
+      applyBossHit();
+      if (boss.defeated) return;
+      continue;
+    }
+    remainingPlayerShots.push(projectile);
+  }
+  playerProjectiles = remainingPlayerShots;
+
+  const playerBounds = getPlayerBounds();
+  const remainingBossShots = [];
+  for (const projectile of bossProjectiles) {
+    projectile.x += projectile.velocityX * delta;
+    projectile.y += projectile.velocityY * delta;
+    if (circleOverlapsRectangle(projectile, playerBounds)) {
+      damagePlayer();
+      if (!isGameActive()) return;
+      continue;
+    }
+    if (
+      projectile.x > -projectile.radius &&
+      projectile.x < width + projectile.radius &&
+      projectile.y > -projectile.radius &&
+      projectile.y < height + projectile.radius
+    ) {
+      remainingBossShots.push(projectile);
+    }
+  }
+  bossProjectiles = remainingBossShots;
+
+  if (rectanglesOverlap(playerBounds, bossBounds)) {
+    damagePlayer();
+  }
+}
+
 function update(delta) {
   elapsed += delta;
   invulnerabilityTime = Math.max(0, invulnerabilityTime - delta);
@@ -2774,47 +3059,49 @@ function update(delta) {
   player.x = Math.max(PLAYER_WIDTH / 2, Math.min(width - PLAYER_WIDTH / 2, player.x));
   player.y = Math.max(PLAYER_HEIGHT / 2, Math.min(height - PLAYER_HEIGHT / 2, player.y));
 
-  spawnTimer -= delta;
-  if (spawnTimer <= 0) {
-    asteroids.push(createAsteroid());
-    spawnTimer = Math.max(0.27, 0.88 - elapsed * 0.008) * (0.72 + Math.random() * 0.56);
-  }
-
-  enemySpawnTimer -= delta;
-  if (enemySpawnTimer <= 0) {
-    if (enemies.length < MAX_ENEMIES) {
-      const type = Math.floor(Math.random() * enemySprites.length);
-      const marginX = 32;
-      const marginY = 32;
-      enemies.push(
-        createEnemy(
-          type,
-          marginX + Math.random() * (width - marginX * 2),
-          marginY + Math.random() * (height * 0.55 - marginY),
-        ),
-      );
+  if (!boss.active) {
+    spawnTimer -= delta;
+    if (spawnTimer <= 0) {
+      asteroids.push(createAsteroid());
+      spawnTimer = Math.max(0.27, 0.88 - elapsed * 0.008) * (0.72 + Math.random() * 0.56);
     }
-    enemySpawnTimer = getEnemySpawnInterval() * (0.8 + Math.random() * 0.4);
-  }
 
-  collectibleSpawnTimer -= delta;
-  if (collectibleSpawnTimer <= 0) {
-    if (collectibles.length < MAX_COLLECTIBLES) {
-      const queuedType = currentLevel >= 3 ? levelThreeRewardQueue[0] : null;
-      const collectible = createCollectible(
-        queuedType || getRandomCollectibleType(),
-        0,
-        0,
-      );
-      const spawnPoint = findCollectibleSpawnPoint(collectible);
-      if (spawnPoint) {
-        collectible.x = spawnPoint.x;
-        collectible.y = spawnPoint.y;
-        collectibles.push(collectible);
-        if (queuedType) levelThreeRewardQueue.shift();
+    enemySpawnTimer -= delta;
+    if (enemySpawnTimer <= 0) {
+      if (enemies.length < MAX_ENEMIES) {
+        const type = Math.floor(Math.random() * enemySprites.length);
+        const marginX = 32;
+        const marginY = 32;
+        enemies.push(
+          createEnemy(
+            type,
+            marginX + Math.random() * (width - marginX * 2),
+            marginY + Math.random() * (height * 0.55 - marginY),
+          ),
+        );
       }
+      enemySpawnTimer = getEnemySpawnInterval() * (0.8 + Math.random() * 0.4);
     }
-    collectibleSpawnTimer = 2.4 + Math.random() * 1.2;
+
+    collectibleSpawnTimer -= delta;
+    if (collectibleSpawnTimer <= 0) {
+      if (collectibles.length < MAX_COLLECTIBLES) {
+        const queuedType = currentLevel >= 3 ? levelThreeRewardQueue[0] : null;
+        const collectible = createCollectible(
+          queuedType || getRandomCollectibleType(),
+          0,
+          0,
+        );
+        const spawnPoint = findCollectibleSpawnPoint(collectible);
+        if (spawnPoint) {
+          collectible.x = spawnPoint.x;
+          collectible.y = spawnPoint.y;
+          collectibles.push(collectible);
+          if (queuedType) levelThreeRewardQueue.shift();
+        }
+      }
+      collectibleSpawnTimer = 2.4 + Math.random() * 1.2;
+    }
   }
 
   const playerBounds = getPlayerBounds();
@@ -2894,7 +3181,15 @@ function update(delta) {
   }
 
   asteroids = asteroids.filter((asteroid) => asteroid.y < height + asteroid.collisionRadius);
-  if (renderMissionObjectives()) winGame();
+  const objectivesComplete = renderMissionObjectives();
+  if (boss.active) updateBoss(delta);
+  if (!isGameActive()) return;
+  if (boss.defeated) {
+    winGame();
+  } else if (objectivesComplete && !boss.active) {
+    if (currentLevel >= 3) startBossFight();
+    else winGame();
+  }
 }
 
 function scheduleGameFrame() {
@@ -2926,6 +3221,19 @@ function startGame() {
   clearInput();
   asteroids = [];
   enemies = createEnemyFormation();
+  playerProjectiles = [];
+  bossProjectiles = [];
+  playerShotCooldown = 0;
+  boss.active = false;
+  boss.defeated = false;
+  boss.health = BOSS_MAX_HEALTH;
+  boss.mode = "inactive";
+  boss.modeTime = 0;
+  boss.pattern = "fan";
+  boss.attackIndex = 0;
+  boss.hitFlash = 0;
+  bossHud.hidden = true;
+  touchFireButton.hidden = true;
   elapsed = 0;
   collectibleScore = 0;
   rewardsCollected = 0;
@@ -2980,6 +3288,8 @@ function startGame() {
 function endGame() {
   gameState = "game-over";
   damageStateTime = 0;
+  bossHud.hidden = true;
+  touchFireButton.hidden = true;
   stopMusic();
   setGameStatus("game-over");
   syncGameControls();
@@ -3001,6 +3311,8 @@ function endGame() {
 
 function winGame() {
   gameState = "completed";
+  bossHud.hidden = true;
+  touchFireButton.hidden = true;
   stopMusic();
   playSound("victory");
   setGameStatus("completed");
@@ -3015,7 +3327,7 @@ function winGame() {
   overlay.classList.remove("is-hidden");
   overlayKicker.textContent = "MISSION ACCOMPLISHED";
   overlayTitle.textContent = "Starfall Ace";
-  overlayCopy.textContent = "Every objective complete. The stars are yours.";
+  overlayCopy.textContent = "The Emberfall Warden is defeated. Level 3 is complete.";
   buttonLabel.textContent = "Play again";
   drawScene();
 }
@@ -3061,7 +3373,7 @@ window.addEventListener("keydown", (event) => {
     }
     return;
   }
-  if (["arrowleft", "arrowright", "arrowup", "arrowdown", "w", "a", "s", "d", "shift"].includes(key)) {
+  if (["arrowleft", "arrowright", "arrowup", "arrowdown", "w", "a", "s", "d", "shift", "x"].includes(key)) {
     event.preventDefault();
     if (isGameActive()) {
       keys.add(key);
