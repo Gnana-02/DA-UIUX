@@ -135,6 +135,11 @@ let gameFrameId = null;
 
 function drawBackground() {
   const context = backgroundContext;
+  if (currentLevel >= 3) {
+    drawLevelThreeBackground(context);
+    return;
+  }
+
   const sky = context.createLinearGradient(0, 0, 0, 410);
   sky.addColorStop(0, "#10142d");
   sky.addColorStop(0.58, "#292650");
@@ -295,6 +300,270 @@ function drawBackground() {
     context.ellipse(x, y, 2.5, 1.5, 0, 0, Math.PI * 2);
     context.fill();
   });
+  context.restore();
+}
+
+function drawLevelThreeBackground(context) {
+  const sky = context.createLinearGradient(0, 0, 0, height);
+  sky.addColorStop(0, "#07172b");
+  sky.addColorStop(0.52, "#123847");
+  sky.addColorStop(1, "#1a3540");
+  context.fillStyle = sky;
+  context.fillRect(0, 0, width, height);
+
+  const horizonGlow = context.createRadialGradient(400, 340, 12, 400, 340, 430);
+  horizonGlow.addColorStop(0, "rgba(91, 231, 195, 0.2)");
+  horizonGlow.addColorStop(1, "rgba(91, 231, 195, 0)");
+  context.fillStyle = horizonGlow;
+  context.fillRect(0, 70, width, 390);
+
+  context.save();
+  context.globalAlpha = 0.22;
+  context.fillStyle = "#56d9c2";
+  context.beginPath();
+  context.moveTo(0, 143);
+  context.bezierCurveTo(170, 96, 238, 173, 395, 132);
+  context.bezierCurveTo(558, 89, 675, 105, 800, 67);
+  context.lineTo(800, 106);
+  context.bezierCurveTo(658, 145, 552, 128, 397, 172);
+  context.bezierCurveTo(228, 219, 152, 144, 0, 186);
+  context.closePath();
+  context.fill();
+  context.restore();
+
+  context.save();
+  context.strokeStyle = "rgba(128, 239, 211, 0.35)";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.ellipse(652, 104, 67, 19, -0.22, 0, Math.PI * 2);
+  context.stroke();
+  context.shadowColor = "#79e7d0";
+  context.shadowBlur = 26;
+  const planet = context.createRadialGradient(638, 91, 4, 650, 104, 43);
+  planet.addColorStop(0, "#e1ffe8");
+  planet.addColorStop(0.28, "#9ce5c9");
+  planet.addColorStop(1, "#3d8f9b");
+  context.fillStyle = planet;
+  context.beginPath();
+  context.arc(650, 104, 33, 0, Math.PI * 2);
+  context.fill();
+  context.restore();
+
+  stars.forEach((star) => {
+    context.globalAlpha = star.alpha;
+    context.fillStyle = "#d5fff0";
+    context.beginPath();
+    context.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+    context.fill();
+  });
+  context.globalAlpha = 1;
+
+  context.fillStyle = "#102936";
+  context.beginPath();
+  context.moveTo(0, 336);
+  context.lineTo(72, 282);
+  context.lineTo(146, 320);
+  context.lineTo(231, 258);
+  context.lineTo(320, 318);
+  context.lineTo(407, 270);
+  context.lineTo(501, 322);
+  context.lineTo(603, 250);
+  context.lineTo(696, 312);
+  context.lineTo(766, 274);
+  context.lineTo(800, 295);
+  context.lineTo(800, 408);
+  context.lineTo(0, 408);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#153744";
+  context.beginPath();
+  context.moveTo(0, 363);
+  context.lineTo(83, 329);
+  context.lineTo(171, 356);
+  context.lineTo(263, 307);
+  context.lineTo(350, 359);
+  context.lineTo(448, 319);
+  context.lineTo(547, 365);
+  context.lineTo(645, 313);
+  context.lineTo(735, 357);
+  context.lineTo(800, 329);
+  context.lineTo(800, 416);
+  context.lineTo(0, 416);
+  context.closePath();
+  context.fill();
+
+  const drawCrystal = (x, baseY, crystalHeight, color) => {
+    context.save();
+    context.shadowColor = color;
+    context.shadowBlur = 13;
+    context.fillStyle = color;
+    context.beginPath();
+    context.moveTo(x, baseY - crystalHeight);
+    context.lineTo(x + 12, baseY - crystalHeight * 0.58);
+    context.lineTo(x + 19, baseY);
+    context.lineTo(x - 15, baseY);
+    context.lineTo(x - 9, baseY - crystalHeight * 0.62);
+    context.closePath();
+    context.fill();
+    context.strokeStyle = "rgba(203, 255, 242, 0.68)";
+    context.lineWidth = 1;
+    context.stroke();
+    context.shadowBlur = 0;
+    context.fillStyle = "rgba(225, 255, 239, 0.46)";
+    context.beginPath();
+    context.moveTo(x, baseY - crystalHeight);
+    context.lineTo(x + 1, baseY - crystalHeight * 0.18);
+    context.lineTo(x - 9, baseY - crystalHeight * 0.62);
+    context.closePath();
+    context.fill();
+    context.restore();
+  };
+  [
+    [35, 389, 82, "#397c88"],
+    [76, 388, 52, "#56b9a2"],
+    [736, 384, 95, "#397c88"],
+    [777, 391, 58, "#56b9a2"],
+    [194, 395, 32, "#347b78"],
+    [613, 395, 40, "#347b78"],
+  ].forEach(([x, baseY, crystalHeight, color]) => drawCrystal(x, baseY, crystalHeight, color));
+
+  const drawPlatform = (x, y, platformWidth, platformHeight) => {
+    context.save();
+    context.shadowColor = "rgba(73, 226, 198, 0.58)";
+    context.shadowBlur = 12;
+    const stone = context.createLinearGradient(x, y, x, y + platformHeight);
+    stone.addColorStop(0, "#547c7c");
+    stone.addColorStop(1, "#213f4b");
+    context.fillStyle = stone;
+    context.beginPath();
+    context.moveTo(x, y + 5);
+    context.lineTo(x + 10, y);
+    context.lineTo(x + platformWidth - 10, y);
+    context.lineTo(x + platformWidth, y + 5);
+    context.lineTo(x + platformWidth - 9, y + platformHeight - 4);
+    context.lineTo(x + platformWidth * 0.72, y + platformHeight);
+    context.lineTo(x + 12, y + platformHeight - 2);
+    context.closePath();
+    context.fill();
+    context.shadowBlur = 0;
+    context.strokeStyle = "#8cebd0";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(x + 7, y + 3);
+    context.lineTo(x + platformWidth - 8, y + 3);
+    context.stroke();
+    context.fillStyle = "rgba(148, 255, 222, 0.54)";
+    for (let studX = x + 17; studX < x + platformWidth - 12; studX += 27) {
+      context.fillRect(studX, y + 8, 3, 2);
+    }
+    context.strokeStyle = "rgba(125, 211, 190, 0.26)";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.moveTo(x + platformWidth * 0.32, y + 10);
+    context.lineTo(x + platformWidth * 0.28, y + platformHeight - 4);
+    context.moveTo(x + platformWidth * 0.68, y + 10);
+    context.lineTo(x + platformWidth * 0.73, y + platformHeight - 4);
+    context.stroke();
+    context.restore();
+  };
+  drawPlatform(55, 267, 137, 25);
+  drawPlatform(540, 226, 174, 27);
+  drawPlatform(298, 333, 154, 23);
+
+  const terrain = context.createLinearGradient(0, 377, 0, height);
+  terrain.addColorStop(0, "#355b57");
+  terrain.addColorStop(0.22, "#1d4648");
+  terrain.addColorStop(1, "#0b202f");
+  context.fillStyle = terrain;
+  context.beginPath();
+  context.moveTo(0, 390);
+  context.lineTo(83, 378);
+  context.lineTo(157, 394);
+  context.lineTo(242, 381);
+  context.lineTo(325, 401);
+  context.lineTo(408, 383);
+  context.lineTo(501, 398);
+  context.lineTo(589, 378);
+  context.lineTo(683, 397);
+  context.lineTo(758, 380);
+  context.lineTo(800, 391);
+  context.lineTo(800, height);
+  context.lineTo(0, height);
+  context.closePath();
+  context.fill();
+
+  context.save();
+  context.strokeStyle = "rgba(131, 244, 202, 0.7)";
+  context.shadowColor = "#58e4bd";
+  context.shadowBlur = 10;
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(0, 390);
+  context.lineTo(83, 378);
+  context.lineTo(157, 394);
+  context.lineTo(242, 381);
+  context.lineTo(325, 401);
+  context.lineTo(408, 383);
+  context.lineTo(501, 398);
+  context.lineTo(589, 378);
+  context.lineTo(683, 397);
+  context.lineTo(758, 380);
+  context.lineTo(800, 391);
+  context.stroke();
+  context.restore();
+
+  context.save();
+  context.lineCap = "round";
+  context.strokeStyle = "rgba(38, 163, 145, 0.66)";
+  context.lineWidth = 8;
+  context.beginPath();
+  context.moveTo(126, 500);
+  context.bezierCurveTo(176, 464, 152, 441, 225, 407);
+  context.moveTo(518, 500);
+  context.bezierCurveTo(479, 461, 541, 444, 507, 398);
+  context.moveTo(708, 500);
+  context.bezierCurveTo(673, 462, 715, 432, 685, 397);
+  context.stroke();
+  context.strokeStyle = "rgba(154, 255, 213, 0.76)";
+  context.lineWidth = 2;
+  context.stroke();
+  context.restore();
+
+  context.save();
+  context.strokeStyle = "rgba(10, 28, 38, 0.72)";
+  context.lineWidth = 4;
+  [[226, 432, 198, 459], [400, 418, 372, 448], [600, 427, 628, 455]].forEach(
+    ([startX, startY, endX, endY]) => {
+      context.beginPath();
+      context.moveTo(startX, startY);
+      context.lineTo(endX, endY);
+      context.lineTo(endX - 9, endY + 13);
+      context.stroke();
+    },
+  );
+  context.restore();
+
+  context.save();
+  context.shadowColor = "#83f2ca";
+  context.shadowBlur = 9;
+  context.fillStyle = "#9cffe0";
+  [[42, 390], [216, 394], [587, 386], [755, 391]].forEach(([x, y]) => {
+    context.beginPath();
+    context.ellipse(x, y, 3, 2, 0, 0, Math.PI * 2);
+    context.fill();
+  });
+  context.restore();
+
+  context.save();
+  context.fillStyle = "rgba(7, 21, 33, 0.68)";
+  context.fillRect(19, 17, 154, 25);
+  context.strokeStyle = "rgba(125, 235, 201, 0.42)";
+  context.strokeRect(19.5, 17.5, 153, 24);
+  context.fillStyle = "#a9f4d8";
+  context.font = "500 10px monospace";
+  context.letterSpacing = "1px";
+  context.fillText("SECTOR 03  /  CRYSTAL WILDS", 28, 33);
   context.restore();
 }
 
@@ -938,9 +1207,11 @@ function renderScore() {
   score = Math.floor(elapsed * 10) + collectibleScore;
   const formattedScore = String(score).padStart(4, "0");
   if (scoreElement.textContent !== formattedScore) scoreElement.textContent = formattedScore;
+  const previousLevel = currentLevel;
   const nextLevel = Math.floor(score / LEVEL_SCORE_STEP) + 1;
   if (nextLevel > currentLevel && gameState === "playing") playSound("level");
   currentLevel = nextLevel;
+  if (currentLevel !== previousLevel) drawBackground();
   const formattedLevel = String(currentLevel).padStart(2, "0");
   if (levelElement.textContent !== formattedLevel) levelElement.textContent = formattedLevel;
 }
@@ -1310,6 +1581,7 @@ function startGame() {
   collectibleScore = 0;
   rewardsCollected = 0;
   currentLevel = 1;
+  drawBackground();
   health = PLAYER_MAX_HEALTH;
   invulnerabilityTime = 0;
   spawnTimer = 0.65;
