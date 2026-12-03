@@ -637,6 +637,112 @@ canvas {
   text-align: center;
 }
 
+@media (max-width: 860px) {
+  .game-shell {
+    width: min(100% - 32px, 940px);
+    padding-top: 28px;
+  }
+
+  .game-panel {
+    padding: 22px;
+  }
+
+  .game-topbar {
+    display: grid;
+    gap: 14px;
+  }
+}
+
+.touch-controls {
+  display: none;
+}
+
+.touch-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 48px);
+  grid-template-rows: repeat(2, 48px);
+  gap: 6px;
+}
+
+.touch-key {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(192, 201, 255, 0.24);
+  border-radius: 10px;
+  color: #f0edff;
+  background: linear-gradient(145deg, rgba(48, 48, 83, 0.96), rgba(27, 29, 53, 0.96));
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.08), 0 5px 14px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  font-size: 1.35rem;
+  font-weight: 600;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.touch-key:active,
+.touch-key.is-pressed {
+  transform: translateY(1px);
+  border-color: rgba(192, 177, 255, 0.7);
+  color: #fff;
+  background: linear-gradient(145deg, #705fc2, #51458f);
+  box-shadow: inset 0 2px 7px rgba(0, 0, 0, 0.28);
+}
+
+.touch-key:focus-visible {
+  outline: 3px solid #d5c8ff;
+  outline-offset: 3px;
+}
+
+#touch-up {
+  grid-area: 1 / 2;
+}
+
+#touch-left {
+  grid-area: 2 / 1;
+}
+
+#touch-down {
+  grid-area: 2 / 2;
+}
+
+#touch-right {
+  grid-area: 2 / 3;
+}
+
+.touch-run {
+  width: 72px;
+  height: 52px;
+  border-color: rgba(142, 225, 209, 0.32);
+  color: #a9f0dc;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+}
+
+.touch-help {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+  text-align: center;
+}
+
+@media (pointer: coarse), (any-pointer: coarse), (max-width: 560px) {
+  .touch-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px 16px;
+    margin: 15px 0 2px;
+    touch-action: none;
+  }
+}
+
 @media (max-width: 560px) {
   .game-shell {
     width: min(100% - 24px, 940px);

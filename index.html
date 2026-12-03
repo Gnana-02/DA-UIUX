@@ -84,7 +84,7 @@
             id="game-canvas"
             width="800"
             height="500"
-            aria-label="Asteroid dodge game. Use the arrow keys or W, A, S, and D to move; hold Shift to run."
+            aria-label="Asteroid dodge game. Use the arrow keys, W, A, S, and D, or the on-screen controls to move; hold Shift or Run to sprint."
             aria-describedby="game-help"
           >
             Your browser does not support HTML5 Canvas. Use a modern browser to
@@ -118,6 +118,17 @@
             <span>Resume when you are ready</span>
           </div>
         </div>
+
+        <section class="touch-controls" aria-label="Touch movement controls">
+          <div class="touch-dpad" role="group" aria-label="Move player">
+            <button class="touch-key" id="touch-up" type="button" data-control-key="arrowup" aria-label="Move up" aria-pressed="false">↑</button>
+            <button class="touch-key" id="touch-left" type="button" data-control-key="arrowleft" aria-label="Move left" aria-pressed="false">←</button>
+            <button class="touch-key" id="touch-down" type="button" data-control-key="arrowdown" aria-label="Move down" aria-pressed="false">↓</button>
+            <button class="touch-key" id="touch-right" type="button" data-control-key="arrowright" aria-label="Move right" aria-pressed="false">→</button>
+          </div>
+          <button class="touch-key touch-run" id="touch-run" type="button" data-control-key="shift" aria-label="Run" aria-pressed="false">RUN</button>
+          <p class="touch-help">Hold directions to move. Hold RUN to sprint.</p>
+        </section>
 
         <section class="mission-tracker" aria-label="Mission objectives">
           <h2 class="mission-heading">MISSION OBJECTIVES</h2>

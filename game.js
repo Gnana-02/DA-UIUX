@@ -29,6 +29,7 @@ const scoreObjective = document.querySelector("#objective-score");
 const scoreProgress = document.querySelector("#objective-score-progress");
 const collectObjective = document.querySelector("#objective-collect");
 const collectProgress = document.querySelector("#objective-collect-progress");
+const touchControlButtons = [...document.querySelectorAll(".touch-key")];
 
 const width = canvas.width;
 const height = canvas.height;
@@ -65,6 +66,8 @@ const ENEMY_VARIANTS = [
   { body: "#9275e8", light: "#e0d2ff", glow: "rgba(163, 123, 255, 0.7)", cockpit: "#282447" },
 ];
 const keys = new Set();
+const keyboardKeys = new Set();
+const activeTouchInputs = new Map();
 const stars = Array.from({ length: 95 }, () => ({
   x: Math.random() * width,
   y: Math.random() * 315,
@@ -970,16 +973,54 @@ function syncGameControls() {
   pauseBanner.setAttribute("aria-hidden", String(!isPaused));
 }
 
+function pressTouchControl(button, inputId) {
+  if (gameState !== "playing" || activeTouchInputs.has(inputId)) return;
+  const key = button.dataset.controlKey;
+  activeTouchInputs.set(inputId, { key, button });
+  keys.add(key);
+  button.classList.add("is-pressed");
+  button.setAttribute("aria-pressed", "true");
+}
+
+function releaseTouchControl(inputId) {
+  const activeInput = activeTouchInputs.get(inputId);
+  if (!activeInput) return;
+  activeTouchInputs.delete(inputId);
+  const anotherTouchHoldsKey = [...activeTouchInputs.values()].some((input) => input.key === activeInput.key);
+  if (!keyboardKeys.has(activeInput.key) && !anotherTouchHoldsKey) keys.delete(activeInput.key);
+  const anotherInputHoldsButton = [...activeTouchInputs.values()].some((input) => input.button === activeInput.button);
+  if (!anotherInputHoldsButton) {
+    activeInput.button.classList.remove("is-pressed");
+    activeInput.button.setAttribute("aria-pressed", "false");
+  }
+}
+
+function clearInput() {
+  keys.clear();
+  keyboardKeys.clear();
+  activeTouchInputs.clear();
+  touchControlButtons.forEach((button) => {
+    button.classList.remove("is-pressed");
+    button.setAttribute("aria-pressed", "false");
+  });
+}
+
+function releaseTouchInputsForButton(button) {
+  for (const [inputId, input] of activeTouchInputs) {
+    if (input.button === button) releaseTouchControl(inputId);
+  }
+}
+
 function togglePause() {
   if (gameState === "playing") {
     gameState = "paused";
-    keys.clear();
+    clearInput();
     stopMusic();
     setGameStatus("paused");
     syncGameControls();
   } else if (gameState === "paused") {
     gameState = "playing";
-    keys.clear();
+    clearInput();
     lastFrame = performance.now();
     setGameStatus("playing");
     syncGameControls();
@@ -1216,7 +1257,7 @@ function frame(timestamp) {
 }
 
 function startGame() {
-  keys.clear();
+  clearInput();
   asteroids = [];
   enemies = createEnemyFormation();
   elapsed = 0;
@@ -1255,7 +1296,7 @@ function endGame() {
   stopMusic();
   setGameStatus("over");
   syncGameControls();
-  keys.clear();
+  clearInput();
   player.animationState = "idle";
   invulnerabilityTime = 0;
   finalScoreElement.textContent = String(score).padStart(4, "0");
@@ -1277,7 +1318,7 @@ function winGame() {
   playSound("victory");
   setGameStatus("won");
   syncGameControls();
-  keys.clear();
+  clearInput();
   player.animationState = "idle";
   finalScoreElement.textContent = String(score).padStart(4, "0");
   finalLevelElement.textContent = String(currentLevel).padStart(2, "0");
@@ -1319,6 +1360,7 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
     if (gameState !== "paused") {
       keys.add(key);
+      keyboardKeys.add(key);
       if (!wasPressed && ["arrowup", "w"].includes(key) && gameState === "playing") playSound("jump");
     }
   }
@@ -1329,10 +1371,42 @@ window.addEventListener("keydown", (event) => {
 });
 
 window.addEventListener("keyup", (event) => {
-  keys.delete(event.key.toLowerCase());
+  const key = event.key.toLowerCase();
+  keyboardKeys.delete(key);
+  if (![...activeTouchInputs.values()].some((input) => input.key === key)) keys.delete(key);
 });
 
-window.addEventListener("blur", () => keys.clear());
+window.addEventListener("blur", clearInput);
+
+touchControlButtons.forEach((button) => {
+  button.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    pressTouchControl(button, `pointer-${event.pointerId}`);
+  });
+
+  const releasePointer = (event) => releaseTouchControl(`pointer-${event.pointerId}`);
+  button.addEventListener("pointerup", releasePointer);
+  button.addEventListener("pointercancel", releasePointer);
+  button.addEventListener("lostpointercapture", releasePointer);
+
+  button.addEventListener("keydown", (event) => {
+    if (![" ", "enter"].includes(event.key.toLowerCase())) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) pressTouchControl(button, `keyboard-${event.code}`);
+  });
+
+  button.addEventListener("keyup", (event) => {
+    if (![" ", "enter"].includes(event.key.toLowerCase())) return;
+    event.preventDefault();
+    event.stopPropagation();
+    releaseTouchControl(`keyboard-${event.code}`);
+  });
+
+  button.addEventListener("blur", () => releaseTouchInputsForButton(button));
+});
 
 canvas.addEventListener("pointermove", (event) => {
   if (gameState !== "playing") return;
