@@ -92,12 +92,12 @@ const LEVEL_THREE_REWARD_SEQUENCE = ["rareCoin", "relic", "health", "boost", "sh
 const COLLECTIBLE_CONFIGS = {
   coin: { value: 25, color: "#ffd166", glow: "rgba(255, 202, 92, 0.8)", width: 22, height: 22, sound: "coin" },
   star: { value: 50, color: "#8de8f5", glow: "rgba(99, 224, 245, 0.8)", width: 26, height: 26, sound: "collect" },
-  bonus: { value: 100, color: "#d8a2ff", glow: "rgba(193, 124, 255, 0.85)", width: 22, height: 25, sound: "collect" },
-  rareCoin: { value: 175, color: "#ffe38a", glow: "rgba(255, 203, 78, 0.95)", width: 30, height: 30, sound: "rare" },
+  bonus: { value: 100, color: "#d8a2ff", glow: "rgba(193, 124, 255, 0.85)", width: 22, height: 28, sound: "collect" },
+  rareCoin: { value: 175, color: "#ffe38a", glow: "rgba(255, 203, 78, 0.95)", width: 36, height: 36, sound: "rare" },
   relic: { value: 250, color: "#e1a3ff", glow: "rgba(195, 115, 255, 0.95)", width: 30, height: 30, sound: "relic" },
   health: { value: 40, color: "#ff86a7", glow: "rgba(255, 101, 151, 0.9)", width: 26, height: 26, sound: "health" },
-  boost: { value: 60, color: "#83e7ff", glow: "rgba(91, 214, 255, 0.9)", width: 26, height: 26, sound: "powerup" },
-  shield: { value: 60, color: "#9affdf", glow: "rgba(106, 255, 210, 0.9)", width: 26, height: 26, sound: "powerup" },
+  boost: { value: 60, color: "#83e7ff", glow: "rgba(91, 214, 255, 0.9)", width: 26, height: 30, sound: "powerup" },
+  shield: { value: 60, color: "#9affdf", glow: "rgba(106, 255, 210, 0.9)", width: 26, height: 30, sound: "powerup" },
 };
 const ENEMY_VARIANTS = [
   { body: "#e96b91", light: "#ffd1df", glow: "rgba(255, 91, 143, 0.72)", cockpit: "#29233f" },
@@ -2068,7 +2068,11 @@ function renderScore() {
   const previousLevel = currentLevel;
   const nextLevel = Math.floor(score / LEVEL_SCORE_STEP) + 1;
   if (nextLevel > currentLevel && gameState === "playing") playSound("level");
-  if (previousLevel < 3 && nextLevel >= 3) levelThreeStartTime = animationTime;
+  if (previousLevel < 3 && nextLevel >= 3) {
+    levelThreeStartTime = animationTime;
+    levelThreeRewardQueue = [...LEVEL_THREE_REWARD_SEQUENCE];
+    collectibleSpawnTimer = 0;
+  }
   currentLevel = nextLevel;
   if (currentLevel !== previousLevel) drawBackground();
   const formattedLevel = String(currentLevel).padStart(2, "0");
@@ -2318,7 +2322,18 @@ function playTone(startFrequency, endFrequency, duration, waveform, volume, dela
 function playSound(sound) {
   if (isMuted) return;
   initializeAudio();
-  if (sound === "jump") {
+  if (sound === "rare") {
+    playTone(720, 1240, 0.18, "sine", 0.12);
+    playTone(960, 1560, 0.28, "triangle", 0.1, 0.08);
+  } else if (sound === "relic") {
+    playTone(440, 880, 0.3, "triangle", 0.13);
+    playTone(660, 1320, 0.36, "sine", 0.09, 0.12);
+  } else if (sound === "health") {
+    playTone(360, 720, 0.22, "sine", 0.11);
+  } else if (sound === "powerup") {
+    playTone(320, 920, 0.26, "triangle", 0.12);
+    playTone(680, 1180, 0.24, "sine", 0.08, 0.1);
+  } else if (sound === "jump") {
     playTone(190, 520, 0.16, "triangle", 0.14);
   } else if (sound === "coin") {
     playTone(660, 1050, 0.16, "sine", 0.14);
@@ -2374,6 +2389,28 @@ function addCollectedScore(points) {
   collectibleScore += points;
   rewardsCollected += 1;
   renderScore();
+  renderRewardCount();
+}
+
+function renderRewardCount() {
+  const formattedCount = String(rewardsCollected).padStart(2, "0");
+  if (rewardCountElement.textContent !== formattedCount) {
+    rewardCountElement.textContent = formattedCount;
+  }
+  rewardCountElement.setAttribute("aria-label", `${rewardsCollected} rewards collected`);
+}
+
+function applyCollectibleEffect(type) {
+  if (type === "health") {
+    health = Math.min(PLAYER_MAX_HEALTH, health + 1);
+    renderHealth();
+  } else if (type === "boost" && currentLevel >= 3) {
+    player.boostTime = Math.max(player.boostTime, LEVEL_THREE_BOOST_DURATION);
+    player.boostCooldown = 0;
+  } else if (type === "shield" && currentLevel >= 3) {
+    player.shieldTime = Math.max(player.shieldTime, LEVEL_THREE_SHIELD_DURATION);
+    player.shieldCooldown = 0;
+  }
 }
 
 function update(delta) {
@@ -2429,15 +2466,19 @@ function update(delta) {
   collectibleSpawnTimer -= delta;
   if (collectibleSpawnTimer <= 0) {
     if (collectibles.length < MAX_COLLECTIBLES) {
-      const type = COLLECTIBLE_TYPES[Math.floor(Math.random() * COLLECTIBLE_TYPES.length)];
-      const margin = 30;
-      collectibles.push(
-        createCollectible(
-          type,
-          margin + Math.random() * (width - margin * 2),
-          margin + Math.random() * (height - margin * 2),
-        ),
+      const queuedType = currentLevel >= 3 ? levelThreeRewardQueue[0] : null;
+      const collectible = createCollectible(
+        queuedType || getRandomCollectibleType(),
+        0,
+        0,
       );
+      const spawnPoint = findCollectibleSpawnPoint(collectible);
+      if (spawnPoint) {
+        collectible.x = spawnPoint.x;
+        collectible.y = spawnPoint.y;
+        collectibles.push(collectible);
+        if (queuedType) levelThreeRewardQueue.shift();
+      }
     }
     collectibleSpawnTimer = 2.4 + Math.random() * 1.2;
   }
@@ -2476,10 +2517,24 @@ function update(delta) {
     };
     if (rectanglesOverlap(playerBounds, collectibleBounds)) {
       const collectibleConfig = COLLECTIBLE_CONFIGS[collectible.type];
-      spawnParticles(collectible.x, collectible.y, collectibleConfig.color, 16, 150);
-      spawnShockwave(collectible.x, collectible.y, collectibleConfig.glow, 52, 0.32);
+      const isSpecialReward = !COLLECTIBLE_TYPES.includes(collectible.type);
+      spawnParticles(
+        collectible.x,
+        collectible.y,
+        collectibleConfig.color,
+        isSpecialReward ? 28 : 16,
+        isSpecialReward ? 190 : 150,
+      );
+      spawnShockwave(
+        collectible.x,
+        collectible.y,
+        collectibleConfig.glow,
+        isSpecialReward ? 78 : 52,
+        isSpecialReward ? 0.46 : 0.32,
+      );
       playCanvasEffect("is-collecting");
-      playSound(collectible.type === "coin" ? "coin" : "collect");
+      playSound(collectibleConfig.sound);
+      applyCollectibleEffect(collectible.type);
       addCollectedScore(collectible.value);
     } else {
       remainingCollectibles.push(collectible);
@@ -2535,6 +2590,7 @@ function startGame() {
   elapsed = 0;
   collectibleScore = 0;
   rewardsCollected = 0;
+  levelThreeRewardQueue = [];
   currentLevel = 1;
   levelThreeStartTime = animationTime;
   drawBackground();
@@ -2558,6 +2614,7 @@ function startGame() {
   shockwaves.length = 0;
   clearCanvasEffect();
   renderScore();
+  renderRewardCount();
   renderMissionObjectives();
   renderTimer();
   renderHealth();
@@ -2719,6 +2776,7 @@ enemies = [
 ];
 collectibles = createCollectibleFormation();
 renderScore();
+renderRewardCount();
 renderMissionObjectives();
 renderTimer();
 renderHealth();

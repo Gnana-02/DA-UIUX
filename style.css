@@ -174,7 +174,7 @@ h1 {
 .hud-grid {
   display: grid;
   flex: 1;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
   min-width: 0;
 }
@@ -215,6 +215,10 @@ h1 {
 .score-value {
   font-size: 1.12rem;
   letter-spacing: 0.06em;
+}
+
+.reward-value {
+  color: #ffd28a;
 }
 
 .health-content {
@@ -778,6 +782,7 @@ canvas {
   }
 
   .hud-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 5px;
   }
 
