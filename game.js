@@ -10,8 +10,8 @@ const buttonLabel = document.querySelector("#button-label");
 
 const width = canvas.width;
 const height = canvas.height;
-const PLAYER_WIDTH = 58;
-const PLAYER_HEIGHT = 76;
+const PLAYER_WIDTH = 68;
+const PLAYER_HEIGHT = 88;
 const keys = new Set();
 const stars = Array.from({ length: 95 }, () => ({
   x: Math.random() * width,
@@ -33,9 +33,9 @@ const horizonStructures = [
 ];
 
 const player = {
-  x: width / 2,
-  y: height - 58,
-  radius: 24,
+  x: width * 0.76,
+  y: height - 55,
+  radius: 25,
   speed: 370,
 };
 const playerSprite = createPlayerSprite();
@@ -475,6 +475,7 @@ function startGame() {
   elapsed = 0;
   spawnTimer = 0.65;
   player.x = width / 2;
+  player.y = height - 55;
   scoreElement.textContent = "0000";
   gameState = "playing";
   overlay.classList.add("is-hidden");
