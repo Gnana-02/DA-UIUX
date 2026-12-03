@@ -1,5 +1,6 @@
 const canvas = document.querySelector("#game-canvas");
-const context = canvas.getContext("2d");
+const context = canvas.getContext("2d", { alpha: false });
+const canvasWrap = document.querySelector(".canvas-wrap");
 const scoreElement = document.querySelector("#score");
 const healthMeter = document.querySelector("#health-meter");
 const healthFill = document.querySelector("#health-fill");
@@ -31,6 +32,10 @@ const collectProgress = document.querySelector("#objective-collect-progress");
 
 const width = canvas.width;
 const height = canvas.height;
+const backgroundCanvas = document.createElement("canvas");
+backgroundCanvas.width = width;
+backgroundCanvas.height = height;
+const backgroundContext = backgroundCanvas.getContext("2d", { alpha: false });
 const PLAYER_WIDTH = 68;
 const PLAYER_HEIGHT = 88;
 const PLAYER_MAX_HEALTH = 3;
@@ -39,6 +44,9 @@ const LEVEL_SCORE_STEP = 250;
 const OBJECTIVE_SURVIVAL_SECONDS = 30;
 const OBJECTIVE_SCORE = 500;
 const OBJECTIVE_COLLECTIBLES = 3;
+const MAX_PARTICLES = 96;
+const MAX_SHOCKWAVES = 8;
+const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ENEMY_SPEED_PER_LEVEL = 0.15;
 const MAX_ENEMY_SPEED_MULTIPLIER = 2.5;
 const BASE_ENEMY_SPAWN_INTERVAL = 3.1;
@@ -97,6 +105,8 @@ const enemySprites = ENEMY_VARIANTS.map((_, index) => createEnemySprite(index));
 let asteroids = [];
 let enemies = [];
 let collectibles = [];
+const particles = [];
+const shockwaves = [];
 let score = 0;
 let collectibleScore = 0;
 let rewardsCollected = 0;
@@ -115,8 +125,10 @@ let enemySpawnTimer = 0;
 let collectibleSpawnTimer = 0;
 let lastFrame = performance.now();
 let gameState = "ready";
+let screenEffectFrame = null;
 
 function drawBackground() {
+  const context = backgroundContext;
   const sky = context.createLinearGradient(0, 0, 0, 410);
   sky.addColorStop(0, "#10142d");
   sky.addColorStop(0.58, "#292650");
@@ -532,12 +544,110 @@ function drawEnemy(enemy) {
 }
 
 function drawScene() {
-  drawBackground();
-  asteroids.forEach(drawAsteroid);
-  enemies.forEach(drawEnemy);
-  collectibles.forEach(drawCollectible);
+  context.drawImage(backgroundCanvas, 0, 0);
+  for (const asteroid of asteroids) drawAsteroid(asteroid);
+  for (const enemy of enemies) drawEnemy(enemy);
+  for (const collectible of collectibles) drawCollectible(collectible);
+  drawEffects();
   drawPlayer();
 }
+
+function spawnParticles(x, y, color, count, speed) {
+  if (prefersReducedMotion) return;
+  for (let index = 0; index < count && particles.length < MAX_PARTICLES; index += 1) {
+    const angle = Math.random() * Math.PI * 2;
+    const velocity = speed * (0.35 + Math.random() * 0.65);
+    const lifetime = 0.3 + Math.random() * 0.3;
+    particles.push({
+      x,
+      y,
+      velocityX: Math.cos(angle) * velocity,
+      velocityY: Math.sin(angle) * velocity,
+      size: 1.5 + Math.random() * 2.5,
+      color,
+      age: 0,
+      lifetime,
+    });
+  }
+}
+
+function spawnShockwave(x, y, color, radius, lifetime) {
+  if (prefersReducedMotion) return;
+  if (shockwaves.length >= MAX_SHOCKWAVES) shockwaves.shift();
+  shockwaves.push({ x, y, color, radius, age: 0, lifetime });
+}
+
+function updateEffects(delta) {
+  for (let index = particles.length - 1; index >= 0; index -= 1) {
+    const particle = particles[index];
+    particle.age += delta;
+    if (particle.age >= particle.lifetime) {
+      particles[index] = particles[particles.length - 1];
+      particles.pop();
+      continue;
+    }
+    particle.x += particle.velocityX * delta;
+    particle.y += particle.velocityY * delta;
+    particle.velocityX *= 1 - Math.min(delta * 2.2, 1);
+    particle.velocityY += 70 * delta;
+  }
+
+  for (let index = shockwaves.length - 1; index >= 0; index -= 1) {
+    const shockwave = shockwaves[index];
+    shockwave.age += delta;
+    if (shockwave.age >= shockwave.lifetime) {
+      shockwaves[index] = shockwaves[shockwaves.length - 1];
+      shockwaves.pop();
+    }
+  }
+}
+
+function drawEffects() {
+  for (const shockwave of shockwaves) {
+    const progress = shockwave.age / shockwave.lifetime;
+    context.globalAlpha = (1 - progress) * 0.8;
+    context.strokeStyle = shockwave.color;
+    context.lineWidth = 2.5 * (1 - progress) + 0.5;
+    context.beginPath();
+    context.arc(shockwave.x, shockwave.y, shockwave.radius * progress, 0, Math.PI * 2);
+    context.stroke();
+  }
+
+  for (const particle of particles) {
+    const progress = particle.age / particle.lifetime;
+    context.globalAlpha = 1 - progress;
+    context.strokeStyle = particle.color;
+    context.lineWidth = particle.size * (1 - progress);
+    context.beginPath();
+    context.moveTo(particle.x, particle.y);
+    context.lineTo(
+      particle.x - particle.velocityX * 0.025,
+      particle.y - particle.velocityY * 0.025,
+    );
+    context.stroke();
+  }
+  context.globalAlpha = 1;
+}
+
+function playCanvasEffect(effectClass) {
+  if (prefersReducedMotion) return;
+  if (screenEffectFrame !== null) cancelAnimationFrame(screenEffectFrame);
+  canvasWrap.classList.remove("is-hit", "is-collecting");
+  screenEffectFrame = requestAnimationFrame(() => {
+    screenEffectFrame = null;
+    canvasWrap.classList.add(effectClass);
+  });
+}
+
+function clearCanvasEffect() {
+  if (screenEffectFrame !== null) cancelAnimationFrame(screenEffectFrame);
+  screenEffectFrame = null;
+  canvasWrap.classList.remove("is-hit", "is-collecting");
+}
+
+canvasWrap.addEventListener("animationend", (event) => {
+  if (event.target === canvasWrap) canvasWrap.classList.remove("is-hit", "is-collecting");
+});
 
 function drawCollectible(collectible) {
   const config = COLLECTIBLE_CONFIGS[collectible.type];
@@ -546,7 +656,7 @@ function drawCollectible(collectible) {
   context.translate(collectible.x, collectible.y + bob);
   context.rotate(Math.sin(animationTime * 1.8 + collectible.phase) * 0.08);
   context.shadowColor = config.glow;
-  context.shadowBlur = 14;
+  context.shadowBlur = 10 + (Math.sin(animationTime * 5 + collectible.phase) + 1) * 3;
   context.fillStyle = config.color;
   context.strokeStyle = "#fff4d6";
   context.lineWidth = 2;
@@ -880,6 +990,9 @@ function togglePause() {
 
 function damagePlayer() {
   if (gameState !== "playing" || invulnerabilityTime > 0) return;
+  spawnParticles(player.x, player.y, "#ff91aa", 24, 220);
+  spawnShockwave(player.x, player.y, "rgba(255, 133, 166, 0.9)", 96, 0.42);
+  playCanvasEffect("is-hit");
   health = Math.max(0, health - 1);
   invulnerabilityTime = DAMAGE_COOLDOWN;
   playSound("collision");
@@ -1060,6 +1173,10 @@ function update(delta) {
       bottom: collectible.y + collectible.height / 2,
     };
     if (rectanglesOverlap(playerBounds, collectibleBounds)) {
+      const collectibleConfig = COLLECTIBLE_CONFIGS[collectible.type];
+      spawnParticles(collectible.x, collectible.y, collectibleConfig.color, 16, 150);
+      spawnShockwave(collectible.x, collectible.y, collectibleConfig.glow, 52, 0.32);
+      playCanvasEffect("is-collecting");
       playSound(collectible.type === "coin" ? "coin" : "collect");
       addCollectedScore(collectible.value);
     } else {
@@ -1093,6 +1210,7 @@ function frame(timestamp) {
   animationTime += delta;
   if (gameState !== "ready") updateEnemyPositions(delta);
   if (gameState === "playing") update(delta);
+  updateEffects(delta);
   drawScene();
   requestAnimationFrame(frame);
 }
@@ -1114,6 +1232,9 @@ function startGame() {
   player.y = height - 55;
   player.animationState = "idle";
   collectibles = createCollectibleFormation();
+  particles.length = 0;
+  shockwaves.length = 0;
+  clearCanvasEffect();
   renderScore();
   renderMissionObjectives();
   renderTimer();
@@ -1235,5 +1356,6 @@ renderHealth();
 setGameStatus("ready");
 syncGameControls();
 updateSoundButton();
+drawBackground();
 drawScene();
 requestAnimationFrame(frame);
