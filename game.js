@@ -392,9 +392,7 @@ function drawPlayer() {
   const frames = playerAnimations[player.animationState];
   const framesPerSecond = player.animationState === "running" ? 14 : 9;
   const frameIndex = Math.floor(animationTime * framesPerSecond) % frames.length;
-  const bob = player.animationState === "idle"
-    ? Math.sin(animationTime * 2.4) * 1.5
-    : Math.sin(animationTime * framesPerSecond * 0.8) * (player.animationState === "running" ? 2 : 1);
+  const bob = getPlayerBob();
   context.save();
   context.fillStyle = "rgba(5, 9, 24, 0.38)";
   context.beginPath();
@@ -410,6 +408,31 @@ function drawPlayer() {
     PLAYER_HEIGHT,
   );
   context.restore();
+}
+
+function getPlayerBob() {
+  if (player.animationState === "idle") return Math.sin(animationTime * 2.4) * 1.5;
+  const framesPerSecond = player.animationState === "running" ? 14 : 9;
+  return Math.sin(animationTime * framesPerSecond * 0.8) * (player.animationState === "running" ? 2 : 1);
+}
+
+function getPlayerBounds() {
+  const bob = getPlayerBob();
+  return {
+    left: player.x - PLAYER_WIDTH / 2,
+    right: player.x + PLAYER_WIDTH / 2,
+    top: player.y - PLAYER_HEIGHT / 2 + bob,
+    bottom: player.y + PLAYER_HEIGHT / 2 + bob,
+  };
+}
+
+function rectanglesOverlap(first, second) {
+  return (
+    first.left < second.right &&
+    first.right > second.left &&
+    first.top < second.bottom &&
+    first.bottom > second.top
+  );
 }
 
 function drawAsteroid(asteroid) {
@@ -585,7 +608,6 @@ function createEnemy(type, x, y) {
     y,
     width: 56,
     height: 46,
-    radius: 20,
     velocityX: horizontalDirection * (45 + Math.random() * 55),
     velocityY: verticalDirection * (35 + Math.random() * 45),
     phase: Math.random() * Math.PI * 2,
@@ -665,10 +687,15 @@ function update(delta) {
     enemySpawnTimer = Math.max(1.8, 3.1 - elapsed * 0.002) * (0.8 + Math.random() * 0.4);
   }
 
+  const playerBounds = getPlayerBounds();
   for (const enemy of enemies) {
-    const dx = enemy.x - player.x;
-    const dy = enemy.y - player.y;
-    if (Math.hypot(dx, dy) < enemy.radius + player.radius * 0.8) {
+    const enemyBounds = {
+      left: enemy.x - enemy.width / 2,
+      right: enemy.x + enemy.width / 2,
+      top: enemy.y - enemy.height / 2,
+      bottom: enemy.y + enemy.height / 2,
+    };
+    if (rectanglesOverlap(playerBounds, enemyBounds)) {
       endGame();
       return;
     }
