@@ -1,6 +1,13 @@
 const canvas = document.querySelector("#game-canvas");
 const context = canvas.getContext("2d");
 const scoreElement = document.querySelector("#score");
+const healthMeter = document.querySelector("#health-meter");
+const healthFill = document.querySelector("#health-fill");
+const healthValueElement = document.querySelector("#health-value");
+const timerElement = document.querySelector("#game-timer");
+const levelElement = document.querySelector("#game-level");
+const gameStatusCard = document.querySelector("#game-status-card");
+const gameStatusElement = document.querySelector("#game-status");
 const overlay = document.querySelector("#game-overlay");
 const overlayKicker = document.querySelector("#overlay-kicker");
 const overlayTitle = document.querySelector("#overlay-title");
@@ -12,6 +19,9 @@ const width = canvas.width;
 const height = canvas.height;
 const PLAYER_WIDTH = 68;
 const PLAYER_HEIGHT = 88;
+const PLAYER_MAX_HEALTH = 3;
+const DAMAGE_COOLDOWN = 1.25;
+const LEVEL_SCORE_STEP = 250;
 const MAX_ENEMIES = 5;
 const MAX_COLLECTIBLES = 7;
 const COLLECTIBLE_TYPES = ["coin", "star", "bonus"];
@@ -68,8 +78,10 @@ let enemies = [];
 let collectibles = [];
 let score = 0;
 let collectibleScore = 0;
+let health = PLAYER_MAX_HEALTH;
 let elapsed = 0;
 let animationTime = 0;
+let invulnerabilityTime = 0;
 let spawnTimer = 0;
 let enemySpawnTimer = 0;
 let collectibleSpawnTimer = 0;
@@ -399,6 +411,7 @@ function createPlayerSprite(stride = 0) {
 }
 
 function drawPlayer() {
+  if (invulnerabilityTime > 0 && Math.floor(animationTime * 12) % 2 === 0) return;
   const frames = playerAnimations[player.animationState];
   const framesPerSecond = player.animationState === "running" ? 14 : 9;
   const frameIndex = Math.floor(animationTime * framesPerSecond) % frames.length;
@@ -741,6 +754,35 @@ function updateEnemyPositions(delta) {
 function renderScore() {
   score = Math.floor(elapsed * 10) + collectibleScore;
   scoreElement.textContent = String(score).padStart(4, "0");
+  levelElement.textContent = String(Math.floor(score / LEVEL_SCORE_STEP) + 1).padStart(2, "0");
+}
+
+function renderHealth() {
+  healthValueElement.textContent = `${health} / ${PLAYER_MAX_HEALTH}`;
+  healthMeter.setAttribute("aria-valuenow", String(health));
+  healthMeter.setAttribute("aria-valuetext", `${health} of ${PLAYER_MAX_HEALTH} health`);
+  healthMeter.dataset.state = health === 1 ? "low" : "normal";
+  healthFill.style.width = `${(health / PLAYER_MAX_HEALTH) * 100}%`;
+}
+
+function renderTimer() {
+  const totalSeconds = Math.floor(elapsed);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  timerElement.textContent = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function setGameStatus(state) {
+  gameStatusCard.dataset.state = state;
+  gameStatusElement.textContent = state === "playing" ? "IN FLIGHT" : state === "over" ? "GAME OVER" : "READY";
+}
+
+function damagePlayer() {
+  if (gameState !== "playing" || invulnerabilityTime > 0) return;
+  health = Math.max(0, health - 1);
+  invulnerabilityTime = DAMAGE_COOLDOWN;
+  renderHealth();
+  if (health === 0) endGame();
 }
 
 function addCollectedScore(points) {
@@ -750,7 +792,9 @@ function addCollectedScore(points) {
 
 function update(delta) {
   elapsed += delta;
+  invulnerabilityTime = Math.max(0, invulnerabilityTime - delta);
   renderScore();
+  renderTimer();
 
   let directionX = 0;
   let directionY = 0;
@@ -818,8 +862,8 @@ function update(delta) {
       bottom: enemy.y + enemy.height / 2,
     };
     if (rectanglesOverlap(playerBounds, enemyBounds)) {
-      endGame();
-      return;
+      damagePlayer();
+      if (gameState !== "playing") return;
     }
   }
 
@@ -845,8 +889,8 @@ function update(delta) {
     const dx = asteroid.x - player.x;
     const dy = asteroid.y - player.y;
     if (Math.hypot(dx, dy) < asteroid.radius + player.radius * 0.86) {
-      endGame();
-      return;
+      damagePlayer();
+      if (gameState !== "playing") return;
     }
   }
 
@@ -869,6 +913,8 @@ function startGame() {
   enemies = createEnemyFormation();
   elapsed = 0;
   collectibleScore = 0;
+  health = PLAYER_MAX_HEALTH;
+  invulnerabilityTime = 0;
   spawnTimer = 0.65;
   enemySpawnTimer = 2.8;
   collectibleSpawnTimer = 1.8;
@@ -877,6 +923,9 @@ function startGame() {
   player.animationState = "idle";
   collectibles = createCollectibleFormation();
   renderScore();
+  renderTimer();
+  renderHealth();
+  setGameStatus("playing");
   gameState = "playing";
   overlay.classList.add("is-hidden");
   lastFrame = performance.now();
@@ -885,8 +934,10 @@ function startGame() {
 
 function endGame() {
   gameState = "over";
+  setGameStatus("over");
   keys.clear();
   player.animationState = "idle";
+  invulnerabilityTime = 0;
   overlay.classList.remove("is-hidden");
   overlayKicker.textContent = "FLIGHT COMPLETE";
   overlayTitle.innerHTML = `You scored ${score}<br />points.`;
@@ -930,5 +981,9 @@ enemies = [
   createEnemy(2, width * 0.91, 165),
 ];
 collectibles = createCollectibleFormation();
+renderScore();
+renderTimer();
+renderHealth();
+setGameStatus("ready");
 drawScene();
 requestAnimationFrame(frame);

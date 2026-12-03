@@ -27,9 +27,40 @@
             <p class="eyebrow">ARCADE / 001</p>
             <h1 id="game-title">Asteroid dodge</h1>
           </div>
-          <div class="score-card" aria-live="polite">
-            <span class="score-label">SCORE</span>
-            <span class="score-value" id="score">0000</span>
+          <div class="hud-grid" role="group" aria-label="Game heads-up display">
+            <div class="hud-card score-card" aria-live="polite">
+              <span class="hud-label">SCORE</span>
+              <span class="hud-value score-value" id="score">0000</span>
+            </div>
+            <div class="hud-card health-card">
+              <span class="hud-label">HULL</span>
+              <div class="health-content">
+                <div
+                  class="health-meter"
+                  id="health-meter"
+                  role="meter"
+                  aria-label="Player health"
+                  aria-valuemin="0"
+                  aria-valuemax="3"
+                  aria-valuenow="3"
+                >
+                  <span class="health-fill" id="health-fill"></span>
+                </div>
+                <span class="hud-value health-value" id="health-value">3 / 3</span>
+              </div>
+            </div>
+            <div class="hud-card">
+              <span class="hud-label">TIME</span>
+              <span class="hud-value" id="game-timer">00:00</span>
+            </div>
+            <div class="hud-card">
+              <span class="hud-label">LEVEL</span>
+              <span class="hud-value" id="game-level">01</span>
+            </div>
+            <div class="hud-card status-card" id="game-status-card" data-state="ready" role="status" aria-live="polite">
+              <span class="hud-label">STATUS</span>
+              <span class="hud-value status-value" id="game-status">READY</span>
+            </div>
           </div>
         </div>
 
