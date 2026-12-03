@@ -24,6 +24,10 @@ const PLAYER_HEIGHT = 88;
 const PLAYER_MAX_HEALTH = 3;
 const DAMAGE_COOLDOWN = 1.25;
 const LEVEL_SCORE_STEP = 250;
+const ENEMY_SPEED_PER_LEVEL = 0.15;
+const MAX_ENEMY_SPEED_MULTIPLIER = 2.5;
+const BASE_ENEMY_SPAWN_INTERVAL = 3.1;
+const MIN_ENEMY_SPAWN_INTERVAL = 1.5;
 const MAX_ENEMIES = 5;
 const MAX_COLLECTIBLES = 7;
 const COLLECTIBLE_TYPES = ["coin", "star", "bonus"];
@@ -720,6 +724,17 @@ function createEnemyFormation() {
   ];
 }
 
+function getEnemySpeedMultiplier() {
+  return Math.min(1 + (currentLevel - 1) * ENEMY_SPEED_PER_LEVEL, MAX_ENEMY_SPEED_MULTIPLIER);
+}
+
+function getEnemySpawnInterval() {
+  return Math.max(
+    MIN_ENEMY_SPAWN_INTERVAL,
+    BASE_ENEMY_SPAWN_INTERVAL - (currentLevel - 1) * 0.2,
+  );
+}
+
 function createCollectible(type, x, y) {
   return {
     type,
@@ -741,9 +756,10 @@ function createCollectibleFormation() {
 }
 
 function updateEnemyPositions(delta) {
+  const speedMultiplier = getEnemySpeedMultiplier();
   for (const enemy of enemies) {
-    enemy.x += enemy.velocityX * delta;
-    enemy.y += enemy.velocityY * delta;
+    enemy.x += enemy.velocityX * speedMultiplier * delta;
+    enemy.y += enemy.velocityY * speedMultiplier * delta;
     const minX = enemy.width / 2;
     const maxX = width - minX;
     const minY = enemy.height / 2;
@@ -924,7 +940,7 @@ function update(delta) {
         ),
       );
     }
-    enemySpawnTimer = Math.max(1.8, 3.1 - elapsed * 0.002) * (0.8 + Math.random() * 0.4);
+    enemySpawnTimer = getEnemySpawnInterval() * (0.8 + Math.random() * 0.4);
   }
 
   collectibleSpawnTimer -= delta;
