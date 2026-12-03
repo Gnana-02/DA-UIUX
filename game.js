@@ -99,6 +99,15 @@ const LEVEL_THREE_ENEMY_BEHAVIORS = [
     attackCooldown: 2.7,
   },
 ];
+const ENEMY_COLLISION_POLYGONS = [
+  [[0, -31], [9, -11], [35, 3], [11, 6], [5, 23], [-5, 23], [-11, 6], [-35, 3], [-9, -11]],
+  [
+    [-33, 6], [-31, 0], [-26, -5], [-18, -7], [-18, -4], [-15, -9], [-10, -13],
+    [-5, -16], [0, -17], [5, -16], [10, -13], [15, -9], [18, -4], [24, -3],
+    [29, 0], [33, 6], [32, 11], [27, 15], [19, 18], [-19, 18], [-27, 15], [-32, 11],
+  ],
+  [[0, -31], [13, -15], [33, -7], [21, 3], [17, 22], [0, 14], [-17, 22], [-21, 3], [-33, -7], [-13, -15]],
+];
 const keys = new Set();
 const keyboardKeys = new Set();
 const activeTouchInputs = new Map();
@@ -904,30 +913,120 @@ function circleOverlapsRectangle(circle, rectangle) {
   return distanceX * distanceX + distanceY * distanceY < circle.radius * circle.radius;
 }
 
-function ellipseOverlapsRectangle(ellipse, rectangle) {
-  const closestX = Math.max(rectangle.left, Math.min(ellipse.x, rectangle.right));
-  const closestY = Math.max(rectangle.top, Math.min(ellipse.y, rectangle.bottom));
-  const normalizedX = (closestX - ellipse.x) / ellipse.radiusX;
-  const normalizedY = (closestY - ellipse.y) / ellipse.radiusY;
-  return normalizedX * normalizedX + normalizedY * normalizedY < 1;
+function pointInPolygon(point, vertices) {
+  let inside = false;
+  for (let index = 0, previous = vertices.length - 1; index < vertices.length; previous = index, index += 1) {
+    const currentVertex = vertices[index];
+    const previousVertex = vertices[previous];
+    const crossesRay = (currentVertex.y > point.y) !== (previousVertex.y > point.y);
+    if (
+      crossesRay &&
+      point.x <
+        ((previousVertex.x - currentVertex.x) * (point.y - currentVertex.y)) /
+          (previousVertex.y - currentVertex.y) +
+          currentVertex.x
+    ) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function segmentsIntersect(firstStart, firstEnd, secondStart, secondEnd) {
+  const epsilon = 1e-9;
+  const orientation = (first, second, third) =>
+    (second.x - first.x) * (third.y - first.y) -
+    (second.y - first.y) * (third.x - first.x);
+  const onSegment = (first, point, second) =>
+    point.x >= Math.min(first.x, second.x) - epsilon &&
+    point.x <= Math.max(first.x, second.x) + epsilon &&
+    point.y >= Math.min(first.y, second.y) - epsilon &&
+    point.y <= Math.max(first.y, second.y) + epsilon;
+  const firstOrientation = orientation(firstStart, firstEnd, secondStart);
+  const secondOrientation = orientation(firstStart, firstEnd, secondEnd);
+  const thirdOrientation = orientation(secondStart, secondEnd, firstStart);
+  const fourthOrientation = orientation(secondStart, secondEnd, firstEnd);
+  const firstSide = Math.abs(firstOrientation) <= epsilon ? 0 : Math.sign(firstOrientation);
+  const secondSide = Math.abs(secondOrientation) <= epsilon ? 0 : Math.sign(secondOrientation);
+  const thirdSide = Math.abs(thirdOrientation) <= epsilon ? 0 : Math.sign(thirdOrientation);
+  const fourthSide = Math.abs(fourthOrientation) <= epsilon ? 0 : Math.sign(fourthOrientation);
+
+  if (
+    firstSide * secondSide < 0 &&
+    thirdSide * fourthSide < 0
+  ) {
+    return true;
+  }
+  return (
+    (firstSide === 0 && onSegment(firstStart, secondStart, firstEnd)) ||
+    (secondSide === 0 && onSegment(firstStart, secondEnd, firstEnd)) ||
+    (thirdSide === 0 && onSegment(secondStart, firstStart, secondEnd)) ||
+    (fourthSide === 0 && onSegment(secondStart, firstEnd, secondEnd))
+  );
+}
+
+function polygonOverlapsRectangle(vertices, rectangle) {
+  const rectangleVertices = [
+    { x: rectangle.left, y: rectangle.top },
+    { x: rectangle.right, y: rectangle.top },
+    { x: rectangle.right, y: rectangle.bottom },
+    { x: rectangle.left, y: rectangle.bottom },
+  ];
+  if (
+    vertices.some(
+      (vertex) =>
+        vertex.x >= rectangle.left &&
+        vertex.x <= rectangle.right &&
+        vertex.y >= rectangle.top &&
+        vertex.y <= rectangle.bottom,
+    ) ||
+    rectangleVertices.some((vertex) => pointInPolygon(vertex, vertices))
+  ) {
+    return true;
+  }
+
+  for (let index = 0; index < vertices.length; index += 1) {
+    const nextIndex = (index + 1) % vertices.length;
+    for (let edge = 0; edge < rectangleVertices.length; edge += 1) {
+      const nextEdge = (edge + 1) % rectangleVertices.length;
+      if (
+        segmentsIntersect(
+          vertices[index],
+          vertices[nextIndex],
+          rectangleVertices[edge],
+          rectangleVertices[nextEdge],
+        )
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function getEnemyTransform(enemy) {
+  return {
+    rotation: Math.sin(animationTime * 2.4 + enemy.phase) * 0.06,
+    pulse: 0.96 + Math.sin(animationTime * 6 + enemy.phase) * 0.04,
+  };
+}
+
+function getEnemyCollisionPolygon(enemy) {
+  const { rotation, pulse } = getEnemyTransform(enemy);
+  const cosine = Math.cos(rotation);
+  const sine = Math.sin(rotation);
+  return ENEMY_COLLISION_POLYGONS[enemy.type].map(([x, y]) => {
+    const scaledX = (x * enemy.width * pulse) / 88;
+    const scaledY = (y * enemy.height) / (72 * pulse);
+    return {
+      x: enemy.x + scaledX * cosine - scaledY * sine,
+      y: enemy.y + scaledX * sine + scaledY * cosine,
+    };
+  });
 }
 
 function enemyOverlapsPlayer(enemy, playerBounds) {
-  if (enemy.type === 1) {
-    return ellipseOverlapsRectangle(
-      {
-        x: enemy.x,
-        y: enemy.y,
-        radiusX: enemy.width * 0.42,
-        radiusY: enemy.height * 0.3,
-      },
-      playerBounds,
-    );
-  }
-  return circleOverlapsRectangle(
-    { x: enemy.x, y: enemy.y, radius: enemy.width * (enemy.type === 0 ? 0.38 : 0.36) },
-    playerBounds,
-  );
+  return polygonOverlapsRectangle(getEnemyCollisionPolygon(enemy), playerBounds);
 }
 
 function rectanglesOverlap(first, second) {
@@ -964,10 +1063,10 @@ function drawAsteroid(asteroid) {
 }
 
 function drawEnemy(enemy) {
+  const { rotation, pulse } = getEnemyTransform(enemy);
   context.save();
   context.translate(enemy.x, enemy.y);
-  context.rotate(Math.sin(animationTime * 2.4 + enemy.phase) * 0.06);
-  const pulse = 0.96 + Math.sin(animationTime * 6 + enemy.phase) * 0.04;
+  context.rotate(rotation);
   context.scale(pulse, 1 / pulse);
   if (enemy.mode !== "patrolling") {
     context.save();
@@ -1394,6 +1493,10 @@ function createEnemy(type, x, y) {
     patrolPhase: Math.random() * Math.PI * 2,
     attackCooldown: Math.random() * 0.8,
     attackRemaining: 0,
+    attackDuration: 0,
+    attackElapsed: 0,
+    attackStartX: x,
+    attackStartY: y,
     targetX: x,
     targetY: y,
     mode: "patrolling",
@@ -1503,28 +1606,60 @@ function updateLevelThreeEnemy(enemy, delta, speedMultiplier) {
     if (enemy.attackRemaining <= 0 && detected && enemy.attackCooldown <= 0) {
       enemy.targetX = player.x;
       enemy.targetY = player.y;
-      enemy.attackRemaining = behavior.attackDuration;
+      enemy.attackStartX = enemy.x;
+      enemy.attackStartY = enemy.y;
+      enemy.attackElapsed = 0;
+      const attackDistance = Math.hypot(
+        enemy.targetX - enemy.attackStartX,
+        enemy.targetY - enemy.attackStartY,
+      );
+      enemy.attackDuration = Math.max(
+        behavior.attackDuration,
+        attackDistance / (behavior.attackSpeed * speedMultiplier),
+      );
+      enemy.attackRemaining = enemy.attackDuration;
       enemy.attackCooldown = behavior.attackCooldown;
     }
 
     if (enemy.attackRemaining > 0) {
-      enemy.attackRemaining = Math.max(0, enemy.attackRemaining - delta);
-      enemy.mode = enemy.type === 1 ? "swooping" : "charging";
-      const arrived = moveEnemyToward(
-        enemy,
-        enemy.targetX,
-        enemy.targetY,
-        behavior.attackSpeed * speedMultiplier * delta,
-      );
-      if (arrived || enemy.attackRemaining === 0) {
-        enemy.attackRemaining = 0;
+      if (enemy.type === 1) {
+        enemy.attackElapsed = Math.min(enemy.attackDuration, enemy.attackElapsed + delta);
+        const progress = enemy.attackElapsed / enemy.attackDuration;
+        const distanceX = enemy.targetX - enemy.attackStartX;
+        const distanceY = enemy.targetY - enemy.attackStartY;
+        const distance = Math.hypot(distanceX, distanceY);
+        const arc = Math.sin(progress * Math.PI) * Math.min(52, distance * 0.22);
+        enemy.x = enemy.attackStartX + distanceX * progress;
+        enemy.y = enemy.attackStartY + distanceY * progress;
+        if (distance > 0) {
+          enemy.x -= (distanceY / distance) * arc;
+          enemy.y += (distanceX / distance) * arc;
+        }
+        enemy.attackRemaining = Math.max(0, enemy.attackDuration - enemy.attackElapsed);
+        enemy.mode = "swooping";
+      } else {
+        enemy.attackRemaining = Math.max(0, enemy.attackRemaining - delta);
+        const arrived = moveEnemyToward(
+          enemy,
+          enemy.targetX,
+          enemy.targetY,
+          behavior.attackSpeed * speedMultiplier * delta,
+        );
+        enemy.mode = "charging";
+        if (arrived) enemy.attackRemaining = 0;
+      }
+
+      if (enemy.attackRemaining === 0) {
         enemy.mode = "patrolling";
       }
     } else {
       enemy.mode = "patrolling";
-      const targetX = enemy.patrolCenterX + Math.cos(enemy.patrolPhase) * enemy.patrolRadiusX;
-      const verticalPhase = enemy.type === 1 ? enemy.patrolPhase : enemy.patrolPhase * 2;
-      const targetY = enemy.patrolCenterY + Math.sin(verticalPhase) * enemy.patrolRadiusY;
+      const patrolX = enemy.type === 1
+        ? Math.cos(enemy.patrolPhase)
+        : (2 / Math.PI) * Math.asin(Math.sin(enemy.patrolPhase));
+      const patrolY = Math.sin(enemy.patrolPhase * (enemy.type === 1 ? 1 : 2));
+      const targetX = enemy.patrolCenterX + patrolX * enemy.patrolRadiusX;
+      const targetY = enemy.patrolCenterY + patrolY * enemy.patrolRadiusY;
       moveEnemyToward(enemy, targetX, targetY, behavior.patrolSpeed * speedMultiplier * delta);
     }
   }
