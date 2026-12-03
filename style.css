@@ -114,7 +114,41 @@ button {
 .game-topbar {
   align-items: stretch;
   gap: 22px;
-  margin-bottom: 20px;
+  margin-bottom: 14px;
+}
+
+.game-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.game-action {
+  padding: 7px 12px;
+  border: 1px solid rgba(192, 201, 255, 0.18);
+  border-radius: 7px;
+  color: #dfe1f2;
+  background: rgba(255, 255, 255, 0.045);
+  cursor: pointer;
+  font-size: 0.73rem;
+  font-weight: 600;
+  transition: background 150ms ease, border-color 150ms ease, opacity 150ms ease;
+}
+
+.game-action:hover:not(:disabled) {
+  border-color: rgba(192, 201, 255, 0.4);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.game-action:focus-visible {
+  outline: 3px solid #d5c8ff;
+  outline-offset: 2px;
+}
+
+.game-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .eyebrow,
@@ -221,6 +255,10 @@ h1 {
   color: #ff9eae;
 }
 
+.status-card[data-state="paused"] .status-value {
+  color: #ffd58a;
+}
+
 .status-card[data-state="ready"] .status-value {
   color: #c4b5fd;
 }
@@ -257,6 +295,37 @@ canvas {
   visibility: hidden;
   opacity: 0;
   pointer-events: none;
+}
+
+.pause-banner {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: none;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  color: #f3f5ff;
+  background: rgba(9, 12, 27, 0.72);
+  line-height: 1.4;
+  text-align: center;
+}
+
+.pause-banner.is-visible {
+  display: grid;
+}
+
+.pause-banner span:first-child {
+  color: #d6c6ff;
+  font-family: var(--mono);
+  font-size: clamp(1.2rem, 4vw, 1.8rem);
+  font-weight: 500;
+  letter-spacing: 0.18em;
+}
+
+.pause-banner span:last-child {
+  color: #c1c5d8;
+  font-size: 0.82rem;
 }
 
 .overlay-content {

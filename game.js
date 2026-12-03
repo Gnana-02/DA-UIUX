@@ -10,6 +10,9 @@ const gameStatusCard = document.querySelector("#game-status-card");
 const gameStatusElement = document.querySelector("#game-status");
 const soundToggleButton = document.querySelector("#sound-toggle");
 const soundLabel = document.querySelector("#sound-label");
+const pauseButton = document.querySelector("#pause-button");
+const restartButton = document.querySelector("#restart-button");
+const pauseBanner = document.querySelector("#pause-banner");
 const overlay = document.querySelector("#game-overlay");
 const overlayKicker = document.querySelector("#overlay-kicker");
 const overlayTitle = document.querySelector("#overlay-title");
@@ -801,7 +804,42 @@ function renderTimer() {
 
 function setGameStatus(state) {
   gameStatusCard.dataset.state = state;
-  gameStatusElement.textContent = state === "playing" ? "IN FLIGHT" : state === "over" ? "GAME OVER" : "READY";
+  gameStatusElement.textContent = state === "playing"
+    ? "IN FLIGHT"
+    : state === "paused"
+      ? "PAUSED"
+      : state === "over"
+        ? "GAME OVER"
+        : "READY";
+}
+
+function syncGameControls() {
+  const isReady = gameState === "ready";
+  const isPaused = gameState === "paused";
+  pauseButton.disabled = isReady || gameState === "over";
+  pauseButton.textContent = isPaused ? "Resume" : "Pause";
+  pauseButton.setAttribute("aria-label", isPaused ? "Resume game" : "Pause game");
+  restartButton.disabled = isReady;
+  pauseBanner.classList.toggle("is-visible", isPaused);
+  pauseBanner.setAttribute("aria-hidden", String(!isPaused));
+}
+
+function togglePause() {
+  if (gameState === "playing") {
+    gameState = "paused";
+    keys.clear();
+    stopMusic();
+    setGameStatus("paused");
+    syncGameControls();
+  } else if (gameState === "paused") {
+    gameState = "playing";
+    keys.clear();
+    lastFrame = performance.now();
+    setGameStatus("playing");
+    syncGameControls();
+    startMusic();
+    drawScene();
+  }
 }
 
 function damagePlayer() {
@@ -1007,6 +1045,10 @@ function update(delta) {
 function frame(timestamp) {
   const delta = Math.min((timestamp - lastFrame) / 1000, 0.033);
   lastFrame = timestamp;
+  if (gameState === "paused") {
+    requestAnimationFrame(frame);
+    return;
+  }
   animationTime += delta;
   if (gameState !== "ready") updateEnemyPositions(delta);
   if (gameState === "playing") update(delta);
@@ -1035,6 +1077,7 @@ function startGame() {
   renderHealth();
   setGameStatus("playing");
   gameState = "playing";
+  syncGameControls();
   overlay.classList.add("is-hidden");
   lastFrame = performance.now();
   startMusic();
@@ -1045,6 +1088,7 @@ function endGame() {
   gameState = "over";
   stopMusic();
   setGameStatus("over");
+  syncGameControls();
   keys.clear();
   player.animationState = "idle";
   invulnerabilityTime = 0;
@@ -1057,6 +1101,8 @@ function endGame() {
 }
 
 playButton.addEventListener("click", startGame);
+pauseButton.addEventListener("click", togglePause);
+restartButton.addEventListener("click", startGame);
 
 soundToggleButton.addEventListener("click", () => {
   isMuted = !isMuted;
@@ -1067,12 +1113,24 @@ soundToggleButton.addEventListener("click", () => {
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   const wasPressed = keys.has(key);
+  if ((key === "p" || key === "escape") && ["playing", "paused"].includes(gameState)) {
+    event.preventDefault();
+    if (!event.repeat) togglePause();
+    return;
+  }
+  if (key === " " && gameState === "paused") {
+    event.preventDefault();
+    if (!event.repeat) togglePause();
+    return;
+  }
   if (["arrowleft", "arrowright", "arrowup", "arrowdown", "w", "a", "s", "d", "shift"].includes(key)) {
     event.preventDefault();
-    keys.add(key);
-    if (!wasPressed && ["arrowup", "w"].includes(key) && gameState === "playing") playSound("jump");
+    if (gameState !== "paused") {
+      keys.add(key);
+      if (!wasPressed && ["arrowup", "w"].includes(key) && gameState === "playing") playSound("jump");
+    }
   }
-  if (key === " " && gameState !== "playing") {
+  if (key === " " && ["ready", "over"].includes(gameState)) {
     event.preventDefault();
     startGame();
   }
@@ -1103,6 +1161,7 @@ renderScore();
 renderTimer();
 renderHealth();
 setGameStatus("ready");
+syncGameControls();
 updateSoundButton();
 drawScene();
 requestAnimationFrame(frame);

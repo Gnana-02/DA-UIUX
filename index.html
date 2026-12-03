@@ -74,6 +74,11 @@
           </div>
         </div>
 
+        <div class="game-actions" aria-label="Game controls">
+          <button class="game-action" id="pause-button" type="button" disabled>Pause</button>
+          <button class="game-action" id="restart-button" type="button" disabled>Restart</button>
+        </div>
+
         <div class="canvas-wrap">
           <canvas
             id="game-canvas"
@@ -97,6 +102,10 @@
                 <span aria-hidden="true">↗</span>
               </button>
             </div>
+          </div>
+          <div class="pause-banner" id="pause-banner" aria-hidden="true">
+            <span>PAUSED</span>
+            <span>Resume when you are ready</span>
           </div>
         </div>
 
