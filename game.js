@@ -12,6 +12,11 @@ const width = canvas.width;
 const height = canvas.height;
 const PLAYER_WIDTH = 68;
 const PLAYER_HEIGHT = 88;
+const ENEMY_VARIANTS = [
+  { body: "#e96b91", light: "#ffd1df", glow: "rgba(255, 91, 143, 0.72)", cockpit: "#29233f" },
+  { body: "#43c9cf", light: "#bafff4", glow: "rgba(63, 225, 219, 0.68)", cockpit: "#173849" },
+  { body: "#9275e8", light: "#e0d2ff", glow: "rgba(163, 123, 255, 0.7)", cockpit: "#282447" },
+];
 const keys = new Set();
 const stars = Array.from({ length: 95 }, () => ({
   x: Math.random() * width,
@@ -39,11 +44,14 @@ const player = {
   speed: 370,
 };
 const playerSprite = createPlayerSprite();
+const enemySprites = ENEMY_VARIANTS.map((_, index) => createEnemySprite(index));
 
 let asteroids = [];
+let enemies = [];
 let score = 0;
 let elapsed = 0;
 let spawnTimer = 0;
+let enemySpawnTimer = 0;
 let lastFrame = 0;
 let gameState = "ready";
 
@@ -406,10 +414,126 @@ function drawAsteroid(asteroid) {
   context.restore();
 }
 
+function drawEnemy(enemy) {
+  const variant = ENEMY_VARIANTS[enemy.type];
+  context.save();
+  context.translate(enemy.x, enemy.y);
+  context.rotate(Math.sin(elapsed * 2.4 + enemy.phase) * 0.06);
+  context.shadowColor = variant.glow;
+  context.shadowBlur = 14;
+  context.drawImage(
+    enemySprites[enemy.type],
+    -enemy.width / 2,
+    -enemy.height / 2,
+    enemy.width,
+    enemy.height,
+  );
+  context.restore();
+}
+
 function drawScene() {
   drawBackground();
   asteroids.forEach(drawAsteroid);
+  enemies.forEach(drawEnemy);
   drawPlayer();
+}
+
+function createEnemySprite(type) {
+  const variant = ENEMY_VARIANTS[type];
+  const sprite = document.createElement("canvas");
+  sprite.width = 88;
+  sprite.height = 72;
+  const spriteContext = sprite.getContext("2d");
+  const body = spriteContext.createLinearGradient(18, 12, 68, 58);
+  body.addColorStop(0, variant.light);
+  body.addColorStop(0.42, variant.body);
+  body.addColorStop(1, "#292843");
+
+  const aura = spriteContext.createRadialGradient(44, 37, 5, 44, 37, 38);
+  aura.addColorStop(0, variant.glow);
+  aura.addColorStop(1, "rgba(20, 24, 50, 0)");
+  spriteContext.fillStyle = aura;
+  spriteContext.fillRect(0, 0, sprite.width, sprite.height);
+
+  spriteContext.save();
+  spriteContext.shadowColor = variant.glow;
+  spriteContext.shadowBlur = 10;
+  spriteContext.fillStyle = body;
+  spriteContext.strokeStyle = variant.light;
+  spriteContext.lineWidth = 2;
+
+  if (type === 0) {
+    spriteContext.beginPath();
+    spriteContext.moveTo(44, 5);
+    spriteContext.lineTo(53, 25);
+    spriteContext.lineTo(79, 39);
+    spriteContext.lineTo(55, 42);
+    spriteContext.lineTo(49, 59);
+    spriteContext.lineTo(39, 59);
+    spriteContext.lineTo(33, 42);
+    spriteContext.lineTo(9, 39);
+    spriteContext.lineTo(35, 25);
+    spriteContext.closePath();
+    spriteContext.fill();
+    spriteContext.stroke();
+    spriteContext.fillStyle = variant.cockpit;
+    spriteContext.beginPath();
+    spriteContext.ellipse(44, 32, 7, 13, 0, 0, Math.PI * 2);
+    spriteContext.fill();
+    spriteContext.stroke();
+    spriteContext.fillStyle = "#fff1bd";
+    spriteContext.fillRect(21, 37, 5, 3);
+    spriteContext.fillRect(62, 37, 5, 3);
+  } else if (type === 1) {
+    spriteContext.beginPath();
+    spriteContext.ellipse(44, 42, 33, 13, 0, 0, Math.PI * 2);
+    spriteContext.fill();
+    spriteContext.stroke();
+    spriteContext.beginPath();
+    spriteContext.ellipse(44, 32, 18, 13, 0, Math.PI, Math.PI * 2);
+    spriteContext.fill();
+    spriteContext.stroke();
+    spriteContext.fillStyle = variant.cockpit;
+    spriteContext.beginPath();
+    spriteContext.ellipse(44, 35, 8, 7, 0, 0, Math.PI * 2);
+    spriteContext.fill();
+    spriteContext.fillStyle = "#d4fff0";
+    [24, 36, 52, 64].forEach((x) => {
+      spriteContext.beginPath();
+      spriteContext.arc(x, 43, 2, 0, Math.PI * 2);
+      spriteContext.fill();
+    });
+  } else {
+    spriteContext.beginPath();
+    spriteContext.moveTo(44, 5);
+    spriteContext.lineTo(57, 21);
+    spriteContext.lineTo(77, 29);
+    spriteContext.lineTo(65, 39);
+    spriteContext.lineTo(61, 58);
+    spriteContext.lineTo(44, 50);
+    spriteContext.lineTo(27, 58);
+    spriteContext.lineTo(23, 39);
+    spriteContext.lineTo(11, 29);
+    spriteContext.lineTo(31, 21);
+    spriteContext.closePath();
+    spriteContext.fill();
+    spriteContext.stroke();
+    spriteContext.fillStyle = variant.cockpit;
+    spriteContext.beginPath();
+    spriteContext.moveTo(44, 19);
+    spriteContext.lineTo(56, 31);
+    spriteContext.lineTo(44, 43);
+    spriteContext.lineTo(32, 31);
+    spriteContext.closePath();
+    spriteContext.fill();
+    spriteContext.fillStyle = "#fff1bd";
+    spriteContext.beginPath();
+    spriteContext.arc(44, 31, 3, 0, Math.PI * 2);
+    spriteContext.fill();
+  }
+
+  spriteContext.restore();
+  return sprite;
 }
 
 function createAsteroid() {
@@ -424,6 +548,28 @@ function createAsteroid() {
     spin: (Math.random() - 0.5) * 2.2,
     points: Array.from({ length: pointCount }, () => 0.76 + Math.random() * 0.42),
   };
+}
+
+function createEnemy(type, x, y) {
+  return {
+    type,
+    x,
+    y,
+    width: 56,
+    height: 46,
+    radius: 20,
+    speed: 105 + Math.random() * 45,
+    drift: (Math.random() - 0.5) * 74,
+    phase: Math.random() * Math.PI * 2,
+  };
+}
+
+function createEnemyFormation() {
+  return [
+    createEnemy(0, width * 0.24, -28),
+    createEnemy(1, width * 0.5, -148),
+    createEnemy(2, width * 0.76, -268),
+  ];
 }
 
 function update(delta) {
@@ -453,6 +599,30 @@ function update(delta) {
     spawnTimer = Math.max(0.27, 0.88 - elapsed * 0.008) * (0.72 + Math.random() * 0.56);
   }
 
+  enemySpawnTimer -= delta;
+  if (enemySpawnTimer <= 0) {
+    const type = Math.floor(Math.random() * enemySprites.length);
+    const margin = 32;
+    enemies.push(createEnemy(type, margin + Math.random() * (width - margin * 2), -28));
+    enemySpawnTimer = Math.max(1.8, 3.1 - elapsed * 0.002) * (0.8 + Math.random() * 0.4);
+  }
+
+  for (const enemy of enemies) {
+    enemy.y += enemy.speed * delta;
+    enemy.x += enemy.drift * delta;
+    if (enemy.x < enemy.width / 2 || enemy.x > width - enemy.width / 2) {
+      enemy.drift *= -1;
+      enemy.x = Math.max(enemy.width / 2, Math.min(width - enemy.width / 2, enemy.x));
+    }
+    const dx = enemy.x - player.x;
+    const dy = enemy.y - player.y;
+    if (Math.hypot(dx, dy) < enemy.radius + player.radius * 0.8) {
+      endGame();
+      return;
+    }
+  }
+  enemies = enemies.filter((enemy) => enemy.y < height + enemy.height);
+
   for (const asteroid of asteroids) {
     asteroid.y += asteroid.speed * delta;
     asteroid.rotation += asteroid.spin * delta;
@@ -479,9 +649,11 @@ function frame(timestamp) {
 function startGame() {
   keys.clear();
   asteroids = [];
+  enemies = createEnemyFormation();
   score = 0;
   elapsed = 0;
   spawnTimer = 0.65;
+  enemySpawnTimer = 2.8;
   player.x = width / 2;
   player.y = height - 55;
   scoreElement.textContent = "0000";
@@ -531,4 +703,9 @@ canvas.addEventListener("pointermove", (event) => {
   );
 });
 
+enemies = [
+  createEnemy(0, width * 0.66, 220),
+  createEnemy(1, width * 0.79, 268),
+  createEnemy(2, width * 0.91, 165),
+];
 drawScene();
