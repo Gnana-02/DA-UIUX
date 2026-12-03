@@ -3,9 +3,21 @@ const context = canvas.getContext("2d", { alpha: false });
 const canvasWrap = document.querySelector(".canvas-wrap");
 const scoreElement = document.querySelector("#score");
 const rewardCountElement = document.querySelector("#reward-count");
+const gamePanel = document.querySelector(".game-panel");
 const healthMeter = document.querySelector("#health-meter");
 const healthFill = document.querySelector("#health-fill");
 const healthValueElement = document.querySelector("#health-value");
+const livesCountElement = document.querySelector("#lives-count");
+const coinCountElement = document.querySelector("#coin-count");
+const levelThreeHudCards = [...document.querySelectorAll(".level-three-hud-card")];
+const activePowerUpsElement = document.querySelector("#active-powerups");
+const boostStatusElement = document.querySelector("#boost-status");
+const boostTimeElement = document.querySelector("#boost-time");
+const shieldStatusElement = document.querySelector("#shield-status");
+const shieldTimeElement = document.querySelector("#shield-time");
+const completionMeter = document.querySelector("#completion-meter");
+const completionFill = document.querySelector("#completion-fill");
+const completionValueElement = document.querySelector("#completion-value");
 const timerElement = document.querySelector("#game-timer");
 const levelElement = document.querySelector("#game-level");
 const gameStatusCard = document.querySelector("#game-status-card");
@@ -44,6 +56,7 @@ const PLAYER_HITBOX_WIDTH = 46;
 const PLAYER_HITBOX_HEIGHT = 76;
 const PLAYER_HITBOX_OFFSET_Y = -2;
 const PLAYER_MAX_HEALTH = 3;
+const PLAYER_MAX_LIVES = 3;
 const DAMAGE_COOLDOWN = 1.25;
 const LEVEL_THREE_JUMP_GRAVITY = 1500;
 const LEVEL_THREE_JUMP_DODGE_HEIGHT = 28;
@@ -78,6 +91,7 @@ const LEVEL_THREE_GROUND_HAZARDS = [
 const OBJECTIVE_SURVIVAL_SECONDS = 30;
 const OBJECTIVE_SCORE = 500;
 const OBJECTIVE_COLLECTIBLES = 3;
+const LEVEL_THREE_OBJECTIVE_REWARDS = 5;
 const MAX_PARTICLES = 96;
 const MAX_SHOCKWAVES = 8;
 const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -186,13 +200,18 @@ const shockwaves = [];
 let score = 0;
 let collectibleScore = 0;
 let rewardsCollected = 0;
+let coinsCollected = 0;
+let levelThreeRewardsCollected = 0;
 let levelThreeRewardQueue = [];
 let health = PLAYER_MAX_HEALTH;
+let lives = PLAYER_MAX_LIVES;
 let currentLevel = 1;
 let elapsed = 0;
 let animationTime = 0;
 let levelThreeStartTime = 0;
 let invulnerabilityTime = 0;
+let damageStateTime = 0;
+let pausedFromDamaged = false;
 let audioContext = null;
 let masterGain = null;
 let musicTimer = null;
@@ -2067,13 +2086,19 @@ function renderScore() {
   if (scoreElement.textContent !== formattedScore) scoreElement.textContent = formattedScore;
   const previousLevel = currentLevel;
   const nextLevel = Math.floor(score / LEVEL_SCORE_STEP) + 1;
-  if (nextLevel > currentLevel && gameState === "playing") playSound("level");
+  if (nextLevel > currentLevel && isGameActive()) playSound("level");
   if (previousLevel < 3 && nextLevel >= 3) {
     levelThreeStartTime = animationTime;
+    levelThreeRewardsCollected = 0;
     levelThreeRewardQueue = [...LEVEL_THREE_REWARD_SEQUENCE];
     collectibleSpawnTimer = 0;
   }
   currentLevel = nextLevel;
+  const isLevelThree = currentLevel >= 3;
+  gamePanel.classList.toggle("is-level-three", isLevelThree);
+  levelThreeHudCards.forEach((card) => {
+    card.hidden = !isLevelThree;
+  });
   if (currentLevel !== previousLevel) drawBackground();
   const formattedLevel = String(currentLevel).padStart(2, "0");
   if (levelElement.textContent !== formattedLevel) levelElement.textContent = formattedLevel;
@@ -2087,13 +2112,27 @@ function updateObjective(objective, isComplete) {
 }
 
 function renderMissionObjectives() {
-  const survived = elapsed >= OBJECTIVE_SURVIVAL_SECONDS;
-  const reachedScore = score >= OBJECTIVE_SCORE;
-  const collectedRewards = rewardsCollected >= OBJECTIVE_COLLECTIBLES;
+  const isLevelThree = currentLevel >= 3;
+  const survivalTime = isLevelThree ? getLevelThreeElapsed() : elapsed;
+  const survivalTarget = OBJECTIVE_SURVIVAL_SECONDS;
+  const rewardCount = isLevelThree ? levelThreeRewardsCollected : rewardsCollected;
+  const rewardTarget = isLevelThree ? LEVEL_THREE_OBJECTIVE_REWARDS : OBJECTIVE_COLLECTIBLES;
+  const survived = survivalTime >= survivalTarget;
+  const reachedScore = isLevelThree || score >= OBJECTIVE_SCORE;
+  const collectedRewards = rewardCount >= rewardTarget;
 
-  const survivalText = `${Math.min(Math.floor(elapsed), OBJECTIVE_SURVIVAL_SECONDS)} / ${OBJECTIVE_SURVIVAL_SECONDS} sec`;
-  const scoreText = `${Math.min(score, OBJECTIVE_SCORE)} / ${OBJECTIVE_SCORE}`;
-  const collectText = `${Math.min(rewardsCollected, OBJECTIVE_COLLECTIBLES)} / ${OBJECTIVE_COLLECTIBLES}`;
+  const survivalText = `${Math.min(Math.floor(survivalTime), survivalTarget)} / ${survivalTarget} sec`;
+  const scoreText = isLevelThree ? "LEVEL 3 / 3" : `${Math.min(score, OBJECTIVE_SCORE)} / ${OBJECTIVE_SCORE}`;
+  const collectText = `${Math.min(rewardCount, rewardTarget)} / ${rewardTarget}`;
+  survivalObjective.querySelector(".mission-name").textContent = isLevelThree
+    ? "Survive in Emberfall"
+    : "Stay in orbit";
+  scoreObjective.querySelector(".mission-name").textContent = isLevelThree
+    ? "Reach Level 3"
+    : "Reach 500 points";
+  collectObjective.querySelector(".mission-name").textContent = isLevelThree
+    ? "Collect Emberfall rewards"
+    : "Collect 3 rewards";
   if (survivalProgress.textContent !== survivalText) survivalProgress.textContent = survivalText;
   if (scoreProgress.textContent !== scoreText) scoreProgress.textContent = scoreText;
   if (collectProgress.textContent !== collectText) collectProgress.textContent = collectText;
@@ -2101,7 +2140,21 @@ function renderMissionObjectives() {
   updateObjective(scoreObjective, reachedScore);
   updateObjective(collectObjective, collectedRewards);
 
+  renderCompletionProgress();
   return survived && reachedScore && collectedRewards;
+}
+
+function renderCompletionProgress() {
+  const survivalProgressValue = Math.min(getLevelThreeElapsed() / OBJECTIVE_SURVIVAL_SECONDS, 1);
+  const rewardsProgressValue = Math.min(
+    levelThreeRewardsCollected / LEVEL_THREE_OBJECTIVE_REWARDS,
+    1,
+  );
+  const percentage = Math.round(((survivalProgressValue + rewardsProgressValue) / 2) * 100);
+  completionValueElement.textContent = `${percentage}%`;
+  completionMeter.setAttribute("aria-valuenow", String(percentage));
+  completionMeter.setAttribute("aria-valuetext", `${percentage}% complete`);
+  completionFill.style.width = `${percentage}%`;
 }
 
 function renderHealth() {
@@ -2110,6 +2163,36 @@ function renderHealth() {
   healthMeter.setAttribute("aria-valuetext", `${health} of ${PLAYER_MAX_HEALTH} health`);
   healthMeter.dataset.state = health === 1 ? "low" : "normal";
   healthFill.style.width = `${(health / PLAYER_MAX_HEALTH) * 100}%`;
+}
+
+function renderLives() {
+  livesCountElement.textContent = String(lives).padStart(2, "0");
+  livesCountElement.setAttribute(
+    "aria-label",
+    `${lives} ${lives === 1 ? "life" : "lives"} remaining`,
+  );
+}
+
+function renderCoinCount() {
+  coinCountElement.textContent = String(coinsCollected).padStart(2, "0");
+  coinCountElement.setAttribute("aria-label", `${coinsCollected} coins collected`);
+}
+
+function renderActivePowerUps() {
+  const boostActive = player.boostTime > 0;
+  const shieldActive = player.shieldTime > 0;
+  boostStatusElement.dataset.active = String(boostActive);
+  shieldStatusElement.dataset.active = String(shieldActive);
+  boostTimeElement.textContent = boostActive ? `${player.boostTime.toFixed(1)}s` : "OFF";
+  shieldTimeElement.textContent = shieldActive ? `${player.shieldTime.toFixed(1)}s` : "OFF";
+  const activePowerUps = [
+    boostActive ? `speed boost for ${player.boostTime.toFixed(1)} seconds` : "",
+    shieldActive ? `defensive shield for ${player.shieldTime.toFixed(1)} seconds` : "",
+  ].filter(Boolean);
+  activePowerUpsElement.setAttribute(
+    "aria-label",
+    activePowerUps.length ? `Active power-ups: ${activePowerUps.join(", ")}` : "No active power-ups",
+  );
 }
 
 function renderTimer() {
@@ -2122,21 +2205,25 @@ function renderTimer() {
 
 function setGameStatus(state) {
   gameStatusCard.dataset.state = state;
-  gameStatusElement.textContent = state === "playing"
-    ? "IN FLIGHT"
-    : state === "paused"
-      ? "PAUSED"
-      : state === "over"
-        ? "GAME OVER"
-        : state === "won"
-          ? "VICTORY"
-          : "READY";
+  const labels = {
+    ready: "READY",
+    playing: "IN FLIGHT",
+    damaged: "DAMAGED",
+    paused: "PAUSED",
+    completed: "COMPLETE",
+    "game-over": "GAME OVER",
+  };
+  gameStatusElement.textContent = labels[state] || "READY";
+}
+
+function isGameActive() {
+  return gameState === "playing" || gameState === "damaged";
 }
 
 function syncGameControls() {
   const isReady = gameState === "ready";
   const isPaused = gameState === "paused";
-  const isFinished = gameState === "over" || gameState === "won";
+  const isFinished = gameState === "game-over" || gameState === "completed";
   pauseButton.disabled = isReady || isFinished;
   pauseButton.textContent = isPaused ? "Resume" : "Pause";
   pauseButton.setAttribute("aria-label", isPaused ? "Resume game" : "Pause game");
@@ -2146,7 +2233,7 @@ function syncGameControls() {
 }
 
 function pressTouchControl(button, inputId) {
-  if (gameState !== "playing" || activeTouchInputs.has(inputId)) return;
+  if (!isGameActive() || activeTouchInputs.has(inputId)) return;
   const key = button.dataset.controlKey;
   activeTouchInputs.set(inputId, { key, button });
   keys.add(key);
@@ -2184,7 +2271,8 @@ function releaseTouchInputsForButton(button) {
 }
 
 function togglePause() {
-  if (gameState === "playing") {
+  if (isGameActive()) {
+    pausedFromDamaged = gameState === "damaged";
     gameState = "paused";
     stopGameFrame();
     clearInput();
@@ -2192,10 +2280,11 @@ function togglePause() {
     setGameStatus("paused");
     syncGameControls();
   } else if (gameState === "paused") {
-    gameState = "playing";
+    gameState = pausedFromDamaged && damageStateTime > 0 ? "damaged" : "playing";
+    pausedFromDamaged = false;
     clearInput();
     lastFrame = performance.now();
-    setGameStatus("playing");
+    setGameStatus(gameState);
     syncGameControls();
     startMusic();
     drawScene();
@@ -2204,7 +2293,7 @@ function togglePause() {
 }
 
 function canUseLevelThreeAbilities() {
-  return gameState === "playing" && currentLevel >= 3;
+  return isGameActive() && currentLevel >= 3;
 }
 
 function activateJump() {
@@ -2251,7 +2340,10 @@ function activateShield() {
 }
 
 function updateLevelThreeAbilities(delta) {
-  if (currentLevel < 3) return;
+  if (currentLevel < 3) {
+    renderActivePowerUps();
+    return;
+  }
 
   player.boostTime = Math.max(0, player.boostTime - delta);
   player.boostCooldown = Math.max(0, player.boostCooldown - delta);
@@ -2273,10 +2365,11 @@ function updateLevelThreeAbilities(delta) {
       player.jumpsUsed = 0;
     }
   }
+  renderActivePowerUps();
 }
 
 function damagePlayer() {
-  if (gameState !== "playing" || invulnerabilityTime > 0) return;
+  if (!isGameActive() || invulnerabilityTime > 0) return;
   if (
     currentLevel >= 3 &&
     (player.shieldTime > 0 || player.jumpHeight > LEVEL_THREE_JUMP_DODGE_HEIGHT)
@@ -2289,8 +2382,28 @@ function damagePlayer() {
   health = Math.max(0, health - 1);
   invulnerabilityTime = DAMAGE_COOLDOWN;
   playSound("collision");
+  if (health === 0) {
+    lives = Math.max(0, lives - 1);
+    renderLives();
+    if (lives === 0) {
+      renderHealth();
+      endGame();
+      return;
+    }
+    health = PLAYER_MAX_HEALTH;
+    player.x = width / 2;
+    player.y = height - 55;
+    player.jumpHeight = 0;
+    player.jumpVelocity = 0;
+    player.jumpsUsed = 0;
+    player.boostTime = 0;
+    player.shieldTime = 0;
+    renderActivePowerUps();
+  }
+  damageStateTime = DAMAGE_COOLDOWN;
+  gameState = "damaged";
+  setGameStatus("damaged");
   renderHealth();
-  if (health === 0) endGame();
 }
 
 function initializeAudio() {
@@ -2487,7 +2600,7 @@ function update(delta) {
   for (const enemy of enemies) {
     if (enemyOverlapsPlayer(enemy, playerBounds)) {
       damagePlayer();
-      if (gameState !== "playing") return;
+      if (!isGameActive()) return;
     }
   }
 
@@ -2498,12 +2611,12 @@ function update(delta) {
         playerBounds,
       )) {
         damagePlayer();
-        if (gameState !== "playing") return;
+        if (!isGameActive()) return;
       }
     }
     if (levelThreeHazardOverlapsPlayer(playerBounds)) {
       damagePlayer();
-      if (gameState !== "playing") return;
+      if (!isGameActive()) return;
     }
   }
 
@@ -2550,7 +2663,7 @@ function update(delta) {
       playerBounds,
     )) {
       damagePlayer();
-      if (gameState !== "playing") return;
+      if (!isGameActive()) return;
     }
   }
 
@@ -2574,11 +2687,11 @@ function frame(timestamp) {
   lastFrame = timestamp;
   if (gameState === "paused") return;
   animationTime += delta;
-  if (gameState === "playing") updateEnemyPositions(delta);
-  if (gameState === "playing") update(delta);
+  if (isGameActive()) updateEnemyPositions(delta);
+  if (isGameActive()) update(delta);
   updateEffects(delta);
   drawScene();
-  if (gameState === "ready" || gameState === "playing" || particles.length || shockwaves.length) {
+  if (gameState === "ready" || isGameActive() || particles.length || shockwaves.length) {
     scheduleGameFrame();
   }
 }
@@ -2590,9 +2703,13 @@ function startGame() {
   elapsed = 0;
   collectibleScore = 0;
   rewardsCollected = 0;
+  coinsCollected = 0;
+  levelThreeRewardsCollected = 0;
   levelThreeRewardQueue = [];
   currentLevel = 1;
   levelThreeStartTime = animationTime;
+  damageStateTime = 0;
+  pausedFromDamaged = false;
   drawBackground();
   player.jumpHeight = 0;
   player.jumpVelocity = 0;
@@ -2602,6 +2719,7 @@ function startGame() {
   player.shieldTime = 0;
   player.shieldCooldown = 0;
   health = PLAYER_MAX_HEALTH;
+  lives = PLAYER_MAX_LIVES;
   invulnerabilityTime = 0;
   spawnTimer = 0.65;
   enemySpawnTimer = 2.8;
@@ -2615,6 +2733,9 @@ function startGame() {
   clearCanvasEffect();
   renderScore();
   renderRewardCount();
+  renderLives();
+  renderCoinCount();
+  renderActivePowerUps();
   renderMissionObjectives();
   renderTimer();
   renderHealth();
@@ -2631,7 +2752,7 @@ function startGame() {
 }
 
 function endGame() {
-  gameState = "over";
+  gameState = "game-over";
   stopMusic();
   setGameStatus("over");
   syncGameControls();
@@ -2652,7 +2773,7 @@ function endGame() {
 }
 
 function winGame() {
-  gameState = "won";
+  gameState = "completed";
   stopMusic();
   playSound("victory");
   setGameStatus("won");
@@ -2679,13 +2800,13 @@ restartButton.addEventListener("click", startGame);
 soundToggleButton.addEventListener("click", () => {
   isMuted = !isMuted;
   updateSoundButton();
-  if (!isMuted && gameState === "playing") startMusic();
+  if (!isMuted && isGameActive()) startMusic();
 });
 
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   const wasPressed = keys.has(key);
-  if ((key === "p" || key === "escape") && ["playing", "paused"].includes(gameState)) {
+  if ((key === "p" || key === "escape") && (isGameActive() || gameState === "paused")) {
     event.preventDefault();
     if (!event.repeat) togglePause();
     return;
@@ -2695,7 +2816,7 @@ window.addEventListener("keydown", (event) => {
     if (!event.repeat) togglePause();
     return;
   }
-  if (key === " " && ["ready", "over", "won"].includes(gameState)) {
+  if (key === " " && ["ready", "game-over", "completed"].includes(gameState)) {
     event.preventDefault();
     if (!event.repeat && !wasPressed) startGame();
     return;
@@ -2703,7 +2824,7 @@ window.addEventListener("keydown", (event) => {
   if ([" ", "e", "q"].includes(key)) {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
-    if (gameState !== "playing" || event.repeat || wasPressed) return;
+    if (!isGameActive() || event.repeat || wasPressed) return;
     keys.add(key);
     keyboardKeys.add(key);
     if (currentLevel >= 3) {
@@ -2715,7 +2836,7 @@ window.addEventListener("keydown", (event) => {
   }
   if (["arrowleft", "arrowright", "arrowup", "arrowdown", "w", "a", "s", "d", "shift"].includes(key)) {
     event.preventDefault();
-    if (gameState !== "paused") {
+    if (isGameActive()) {
       keys.add(key);
       keyboardKeys.add(key);
     }
@@ -2761,7 +2882,7 @@ touchControlButtons.forEach((button) => {
 });
 
 canvas.addEventListener("pointermove", (event) => {
-  if (gameState !== "playing") return;
+  if (!isGameActive()) return;
   const bounds = canvas.getBoundingClientRect();
   player.x = Math.max(
     PLAYER_WIDTH / 2,
@@ -2777,6 +2898,9 @@ enemies = [
 collectibles = createCollectibleFormation();
 renderScore();
 renderRewardCount();
+renderLives();
+renderCoinCount();
+renderActivePowerUps();
 renderMissionObjectives();
 renderTimer();
 renderHealth();

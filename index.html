@@ -67,6 +67,43 @@
               <span class="hud-label">TIME</span>
               <span class="hud-value" id="game-timer">00:00</span>
             </div>
+            <div class="hud-card level-three-hud-card" hidden>
+              <span class="hud-label">LIVES</span>
+              <span class="hud-value lives-value" id="lives-count" aria-live="polite" aria-label="3 lives remaining">03</span>
+            </div>
+            <div class="hud-card level-three-hud-card" hidden>
+              <span class="hud-label">COINS</span>
+              <span class="hud-value coin-value" id="coin-count" aria-live="polite" aria-label="0 coins collected">00</span>
+            </div>
+            <div class="hud-card level-three-hud-card powerup-card" hidden>
+              <span class="hud-label">POWER-UPS</span>
+              <div class="powerup-list" id="active-powerups" aria-label="No active power-ups">
+                <span class="powerup-status" id="boost-status" data-active="false">
+                  <span>BST</span><span id="boost-time">OFF</span>
+                </span>
+                <span class="powerup-status" id="shield-status" data-active="false">
+                  <span>SHD</span><span id="shield-time">OFF</span>
+                </span>
+              </div>
+            </div>
+            <div class="hud-card level-three-hud-card completion-card" hidden>
+              <span class="hud-label">COMPLETE</span>
+              <div class="completion-content">
+                <div
+                  class="completion-meter"
+                  id="completion-meter"
+                  role="progressbar"
+                  aria-label="Level 3 completion"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow="0"
+                  aria-valuetext="0% complete"
+                >
+                  <span class="completion-fill" id="completion-fill"></span>
+                </div>
+                <span class="hud-value completion-value" id="completion-value">0%</span>
+              </div>
+            </div>
             <div class="hud-card">
               <span class="hud-label">LEVEL</span>
               <span class="hud-value" id="game-level">01</span>
