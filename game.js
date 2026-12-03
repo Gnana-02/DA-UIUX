@@ -57,6 +57,23 @@ const LEVEL_THREE_OBSTACLES = [
   { x: 486, y: 296, radius: 24, phase: 2.1 },
   { x: 390, y: 368, radius: 19, phase: 4.3 },
 ];
+const LEVEL_THREE_MOVING_PLATFORMS = [
+  { centerX: 360, y: 124, width: 138, height: 18, rangeX: 80, speed: 0.62, phase: 0 },
+  { centerX: 205, y: 298, width: 108, height: 16, rangeX: 66, speed: 0.84, phase: 1.3 },
+];
+const LEVEL_THREE_DISAPPEARING_PLATFORMS = [
+  { x: 162, y: 323, width: 112, height: 16, period: 6.8, warningDuration: 1.35, activeDuration: 2.3, phaseOffset: 0 },
+  { x: 610, y: 333, width: 124, height: 18, period: 6.8, warningDuration: 1.35, activeDuration: 2.3, phaseOffset: 4.2 },
+];
+const LEVEL_THREE_ROTATING_BARRIERS = [
+  { x: 622, y: 170, length: 132, thickness: 6, angle: -0.45, speed: 0.58 },
+];
+const LEVEL_THREE_GROUND_HAZARDS = [
+  [{ x: 0, y: 432 }, { x: 48, y: 419 }, { x: 119, y: 426 }, { x: 157, y: 443 }, { x: 145, y: 500 }, { x: 0, y: 500 }],
+  [{ x: 211, y: 443 }, { x: 244, y: 423 }, { x: 303, y: 431 }, { x: 334, y: 450 }, { x: 319, y: 500 }, { x: 220, y: 500 }],
+  [{ x: 502, y: 438 }, { x: 545, y: 420 }, { x: 596, y: 427 }, { x: 628, y: 444 }, { x: 616, y: 500 }, { x: 511, y: 500 }],
+  [{ x: 693, y: 443 }, { x: 736, y: 425 }, { x: 790, y: 432 }, { x: 800, y: 438 }, { x: 800, y: 500 }, { x: 704, y: 500 }],
+];
 const OBJECTIVE_SURVIVAL_SECONDS = 30;
 const OBJECTIVE_SCORE = 500;
 const OBJECTIVE_COLLECTIBLES = 3;
@@ -166,6 +183,7 @@ let health = PLAYER_MAX_HEALTH;
 let currentLevel = 1;
 let elapsed = 0;
 let animationTime = 0;
+let levelThreeStartTime = 0;
 let invulnerabilityTime = 0;
 let audioContext = null;
 let masterGain = null;
@@ -1004,6 +1022,89 @@ function polygonOverlapsRectangle(vertices, rectangle) {
   return false;
 }
 
+function pointToSegmentDistanceSquared(point, start, end) {
+  const segmentX = end.x - start.x;
+  const segmentY = end.y - start.y;
+  const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
+  const progress = segmentLengthSquared === 0
+    ? 0
+    : Math.max(
+      0,
+      Math.min(
+        1,
+        ((point.x - start.x) * segmentX + (point.y - start.y) * segmentY) /
+          segmentLengthSquared,
+      ),
+    );
+  const closestX = start.x + segmentX * progress;
+  const closestY = start.y + segmentY * progress;
+  const distanceX = point.x - closestX;
+  const distanceY = point.y - closestY;
+  return distanceX * distanceX + distanceY * distanceY;
+}
+
+function pointToRectangleDistanceSquared(point, rectangle) {
+  const distanceX = Math.max(rectangle.left - point.x, 0, point.x - rectangle.right);
+  const distanceY = Math.max(rectangle.top - point.y, 0, point.y - rectangle.bottom);
+  return distanceX * distanceX + distanceY * distanceY;
+}
+
+function segmentOverlapsRectangle(start, end, radius, rectangle) {
+  const corners = [
+    { x: rectangle.left, y: rectangle.top },
+    { x: rectangle.right, y: rectangle.top },
+    { x: rectangle.right, y: rectangle.bottom },
+    { x: rectangle.left, y: rectangle.bottom },
+  ];
+  if (
+    pointToRectangleDistanceSquared(start, rectangle) === 0 ||
+    pointToRectangleDistanceSquared(end, rectangle) === 0
+  ) {
+    return true;
+  }
+
+  for (let index = 0; index < corners.length; index += 1) {
+    if (segmentsIntersect(start, end, corners[index], corners[(index + 1) % corners.length])) {
+      return true;
+    }
+  }
+
+  const minimumDistanceSquared = Math.min(
+    pointToRectangleDistanceSquared(start, rectangle),
+    pointToRectangleDistanceSquared(end, rectangle),
+    ...corners.map((corner) => pointToSegmentDistanceSquared(corner, start, end)),
+  );
+  return minimumDistanceSquared <= radius * radius;
+}
+
+function getLevelThreeElapsed() {
+  return Math.max(0, animationTime - levelThreeStartTime);
+}
+
+function getMovingPlatformX(platform, levelTime) {
+  return platform.centerX + Math.sin(levelTime * platform.speed + platform.phase) * platform.rangeX;
+}
+
+function getHazardPlatformPolygon(centerX, platform) {
+  const left = centerX - platform.width / 2;
+  const right = centerX + platform.width / 2;
+  return [
+    { x: left + 8, y: platform.y },
+    { x: right - 8, y: platform.y },
+    { x: right, y: platform.y + 5 },
+    { x: right - 7, y: platform.y + platform.height },
+    { x: left + 7, y: platform.y + platform.height },
+    { x: left, y: platform.y + 5 },
+  ];
+}
+
+function getDisappearingPlatformState(platform, levelTime) {
+  const phase = (levelTime + platform.phaseOffset) % platform.period;
+  if (phase < platform.warningDuration) return "warning";
+  if (phase < platform.warningDuration + platform.activeDuration) return "active";
+  return "inactive";
+}
+
 function getEnemyTransform(enemy) {
   return {
     rotation: Math.sin(animationTime * 2.4 + enemy.phase) * 0.06,
@@ -1089,9 +1190,181 @@ function drawEnemy(enemy) {
   context.restore();
 }
 
+function drawLevelThreeGroundHazards(levelTime) {
+  LEVEL_THREE_GROUND_HAZARDS.forEach((vertices, poolIndex) => {
+    const lava = context.createLinearGradient(0, 420, 0, height);
+    lava.addColorStop(0, "rgba(255, 104, 57, 0.82)");
+    lava.addColorStop(0.35, "rgba(186, 52, 48, 0.78)");
+    lava.addColorStop(1, "rgba(78, 27, 45, 0.92)");
+    context.save();
+    context.shadowColor = "#ff593c";
+    context.shadowBlur = 12;
+    context.fillStyle = lava;
+    context.beginPath();
+    vertices.forEach((vertex, index) => {
+      if (index === 0) context.moveTo(vertex.x, vertex.y);
+      else context.lineTo(vertex.x, vertex.y);
+    });
+    context.closePath();
+    context.fill();
+    context.shadowBlur = 5;
+    context.strokeStyle = "rgba(255, 193, 111, 0.82)";
+    context.lineWidth = 2;
+    context.beginPath();
+    for (let index = 0; index < 4; index += 1) {
+      const vertex = vertices[index];
+      if (index === 0) context.moveTo(vertex.x, vertex.y);
+      else context.lineTo(vertex.x, vertex.y);
+    }
+    context.stroke();
+    context.shadowBlur = 0;
+    context.fillStyle = "rgba(255, 225, 146, 0.8)";
+    const left = Math.min(...vertices.map((vertex) => vertex.x));
+    const right = Math.max(...vertices.map((vertex) => vertex.x));
+    for (let detail = 0; detail < 3; detail += 1) {
+      const x = left + ((right - left) * (detail + 0.5)) / 3;
+      const y = height - 19 - Math.abs(Math.sin(levelTime * 2.2 + poolIndex + detail)) * 6;
+      context.beginPath();
+      context.ellipse(x, y, 4 + (detail % 2), 1.5, 0, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+  });
+}
+
+function drawLevelThreeHazardPlatform(centerX, platform, state, levelTime) {
+  const pulse = state === "warning" ? 0.62 + (Math.sin(levelTime * 12) + 1) * 0.17 : 1;
+  const alpha = state === "inactive" ? 0.18 : pulse;
+  const edgeColor = state === "inactive"
+    ? "rgba(182, 152, 167, 0.48)"
+    : state === "warning"
+      ? "#ffd382"
+      : "#ff7650";
+  context.save();
+  context.globalAlpha = alpha;
+  context.shadowColor = state === "inactive" ? "transparent" : edgeColor;
+  context.shadowBlur = state === "inactive" ? 0 : 13;
+  const stone = context.createLinearGradient(
+    0,
+    platform.y,
+    0,
+    platform.y + platform.height,
+  );
+  stone.addColorStop(0, state === "inactive" ? "#483641" : "#6b3538");
+  stone.addColorStop(1, "#211923");
+  context.fillStyle = stone;
+  const vertices = getHazardPlatformPolygon(centerX, platform);
+  context.beginPath();
+  vertices.forEach((vertex, index) => {
+    if (index === 0) context.moveTo(vertex.x, vertex.y);
+    else context.lineTo(vertex.x, vertex.y);
+  });
+  context.closePath();
+  context.fill();
+  context.shadowBlur = 0;
+  context.strokeStyle = edgeColor;
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(centerX - platform.width / 2 + 8, platform.y + 1);
+  context.lineTo(centerX + platform.width / 2 - 8, platform.y + 1);
+  context.stroke();
+  if (state === "warning") {
+    context.fillStyle = "#fff0bc";
+    context.font = "bold 11px monospace";
+    context.textAlign = "center";
+    context.fillText("!", centerX, platform.y - 5);
+  }
+  context.restore();
+}
+
+function getRotatingBarrierSegment(barrier, levelTime) {
+  const angle = barrier.angle + levelTime * barrier.speed;
+  const halfLength = barrier.length / 2;
+  const offsetX = Math.cos(angle) * halfLength;
+  const offsetY = Math.sin(angle) * halfLength;
+  return {
+    start: { x: barrier.x - offsetX, y: barrier.y - offsetY },
+    end: { x: barrier.x + offsetX, y: barrier.y + offsetY },
+  };
+}
+
+function levelThreeHazardOverlapsPlayer(playerBounds) {
+  const levelTime = getLevelThreeElapsed();
+  for (const platform of LEVEL_THREE_MOVING_PLATFORMS) {
+    const centerX = getMovingPlatformX(platform, levelTime);
+    if (polygonOverlapsRectangle(getHazardPlatformPolygon(centerX, platform), playerBounds)) {
+      return true;
+    }
+  }
+  for (const platform of LEVEL_THREE_DISAPPEARING_PLATFORMS) {
+    if (
+      getDisappearingPlatformState(platform, levelTime) === "active" &&
+      polygonOverlapsRectangle(getHazardPlatformPolygon(platform.x, platform), playerBounds)
+    ) {
+      return true;
+    }
+  }
+  for (const barrier of LEVEL_THREE_ROTATING_BARRIERS) {
+    const { start, end } = getRotatingBarrierSegment(barrier, levelTime);
+    if (segmentOverlapsRectangle(start, end, barrier.thickness, playerBounds)) return true;
+  }
+  return LEVEL_THREE_GROUND_HAZARDS.some((hazard) =>
+    polygonOverlapsRectangle(hazard, playerBounds),
+  );
+}
+
+function drawLevelThreeHazards() {
+  const levelTime = getLevelThreeElapsed();
+  drawLevelThreeGroundHazards(levelTime);
+
+  LEVEL_THREE_MOVING_PLATFORMS.forEach((platform) => {
+    const x = getMovingPlatformX(platform, levelTime);
+    context.save();
+    context.globalAlpha = 0.3;
+    context.setLineDash([3, 5]);
+    context.strokeStyle = "rgba(255, 168, 97, 0.7)";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.moveTo(platform.centerX - platform.rangeX, platform.y + platform.height + 8);
+    context.lineTo(platform.centerX + platform.rangeX, platform.y + platform.height + 8);
+    context.stroke();
+    context.restore();
+    drawLevelThreeHazardPlatform(x, platform, "active", levelTime);
+  });
+
+  LEVEL_THREE_DISAPPEARING_PLATFORMS.forEach((platform) => {
+    const state = getDisappearingPlatformState(platform, levelTime);
+    drawLevelThreeHazardPlatform(platform.x, platform, state, levelTime);
+  });
+
+  LEVEL_THREE_ROTATING_BARRIERS.forEach((barrier) => {
+    const { start, end } = getRotatingBarrierSegment(barrier, levelTime);
+    context.save();
+    context.lineCap = "round";
+    context.shadowColor = "#ff6948";
+    context.shadowBlur = 14;
+    context.strokeStyle = "rgba(255, 113, 71, 0.75)";
+    context.lineWidth = barrier.thickness * 2;
+    context.beginPath();
+    context.moveTo(start.x, start.y);
+    context.lineTo(end.x, end.y);
+    context.stroke();
+    context.shadowBlur = 2;
+    context.strokeStyle = "#ffe0a2";
+    context.lineWidth = 2;
+    context.stroke();
+    context.fillStyle = "#ffb36b";
+    context.beginPath();
+    context.arc(barrier.x, barrier.y, barrier.thickness, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  });
+}
+
 function drawScene() {
   context.drawImage(backgroundCanvas, 0, 0);
   if (currentLevel >= 3) {
+    drawLevelThreeHazards();
     for (const obstacle of LEVEL_THREE_OBSTACLES) drawLevelThreeObstacle(obstacle);
   }
   for (const asteroid of asteroids) drawAsteroid(asteroid);
@@ -1675,6 +1948,7 @@ function renderScore() {
   const previousLevel = currentLevel;
   const nextLevel = Math.floor(score / LEVEL_SCORE_STEP) + 1;
   if (nextLevel > currentLevel && gameState === "playing") playSound("level");
+  if (previousLevel < 3 && nextLevel >= 3) levelThreeStartTime = animationTime;
   currentLevel = nextLevel;
   if (currentLevel !== previousLevel) drawBackground();
   const formattedLevel = String(currentLevel).padStart(2, "0");
@@ -2066,6 +2340,10 @@ function update(delta) {
         if (gameState !== "playing") return;
       }
     }
+    if (levelThreeHazardOverlapsPlayer(playerBounds)) {
+      damagePlayer();
+      if (gameState !== "playing") return;
+    }
   }
 
   const remainingCollectibles = [];
@@ -2138,6 +2416,7 @@ function startGame() {
   collectibleScore = 0;
   rewardsCollected = 0;
   currentLevel = 1;
+  levelThreeStartTime = animationTime;
   drawBackground();
   player.jumpHeight = 0;
   player.jumpVelocity = 0;
