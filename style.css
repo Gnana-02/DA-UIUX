@@ -221,6 +221,10 @@ canvas {
   margin: 0;
 }
 
+#game-help {
+  flex-wrap: wrap;
+}
+
 .key-hint {
   display: inline-grid;
   width: 23px;
@@ -241,6 +245,10 @@ canvas {
 .key-separator,
 .help-label {
   margin-left: 2px;
+}
+
+.help-label {
+  white-space: nowrap;
 }
 
 .objective span {

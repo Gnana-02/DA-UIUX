@@ -43,17 +43,27 @@ const player = {
   y: height - 55,
   radius: 25,
   speed: 370,
+  animationState: "idle",
 };
-const playerSprite = createPlayerSprite();
+const playerAnimations = {
+  idle: [createPlayerSprite()],
+  walking: Array.from({ length: 6 }, (_, index) =>
+    createPlayerSprite(Math.sin((index / 6) * Math.PI * 2) * 0.32),
+  ),
+  running: Array.from({ length: 6 }, (_, index) =>
+    createPlayerSprite(Math.sin((index / 6) * Math.PI * 2) * 0.58),
+  ),
+};
 const enemySprites = ENEMY_VARIANTS.map((_, index) => createEnemySprite(index));
 
 let asteroids = [];
 let enemies = [];
 let score = 0;
 let elapsed = 0;
+let animationTime = 0;
 let spawnTimer = 0;
 let enemySpawnTimer = 0;
-let lastFrame = 0;
+let lastFrame = performance.now();
 let gameState = "ready";
 
 function drawBackground() {
@@ -220,7 +230,7 @@ function drawBackground() {
   context.restore();
 }
 
-function createPlayerSprite() {
+function createPlayerSprite(stride = 0) {
   const sprite = document.createElement("canvas");
   sprite.width = 96;
   sprite.height = 126;
@@ -263,35 +273,43 @@ function createPlayerSprite() {
   spriteContext.fillStyle = "#ff9bbd";
   spriteContext.fillRect(24, 61, 4, 9);
 
-  drawRoundRect(29, 82, 16, 25, 7, "#c8c8ed", "#f0e9ff");
-  drawRoundRect(51, 82, 16, 25, 7, "#c8c8ed", "#f0e9ff");
-  drawRoundRect(27, 101, 21, 12, 5, "#7564b2", "#d9caff");
-  drawRoundRect(49, 101, 21, 12, 5, "#7564b2", "#d9caff");
-  spriteContext.fillStyle = "#67dbe5";
-  spriteContext.fillRect(31, 108, 13, 2);
-  spriteContext.fillRect(53, 108, 13, 2);
+  const drawLeg = (hipX, angle) => {
+    spriteContext.save();
+    spriteContext.translate(hipX, 82);
+    spriteContext.rotate(angle);
+    drawRoundRect(-8, 0, 16, 25, 7, "#c8c8ed", "#f0e9ff");
+    drawRoundRect(-10, 19, 21, 12, 5, "#7564b2", "#d9caff");
+    spriteContext.fillStyle = "#67dbe5";
+    spriteContext.fillRect(-6, 26, 13, 2);
+    spriteContext.restore();
+  };
+  drawLeg(37, stride);
+  drawLeg(59, -stride);
 
   spriteContext.save();
   spriteContext.lineCap = "round";
   spriteContext.lineJoin = "round";
-  spriteContext.strokeStyle = "#d6d3f0";
-  spriteContext.lineWidth = 13;
-  spriteContext.beginPath();
-  spriteContext.moveTo(31, 57);
-  spriteContext.lineTo(22, 75);
-  spriteContext.lineTo(26, 84);
-  spriteContext.moveTo(65, 57);
-  spriteContext.lineTo(74, 73);
-  spriteContext.lineTo(70, 82);
-  spriteContext.stroke();
-  spriteContext.strokeStyle = "#8c7bd0";
-  spriteContext.lineWidth = 4;
-  spriteContext.beginPath();
-  spriteContext.moveTo(17, 74);
-  spriteContext.lineTo(25, 78);
-  spriteContext.moveTo(71, 77);
-  spriteContext.lineTo(79, 73);
-  spriteContext.stroke();
+  const drawArm = (shoulderX, side, angle) => {
+    spriteContext.save();
+    spriteContext.translate(shoulderX, 57);
+    spriteContext.rotate(angle);
+    spriteContext.strokeStyle = "#d6d3f0";
+    spriteContext.lineWidth = 13;
+    spriteContext.beginPath();
+    spriteContext.moveTo(0, 0);
+    spriteContext.lineTo(side * 9, 18);
+    spriteContext.lineTo(side * 5, 27);
+    spriteContext.stroke();
+    spriteContext.strokeStyle = "#8c7bd0";
+    spriteContext.lineWidth = 4;
+    spriteContext.beginPath();
+    spriteContext.moveTo(side * 8, 19);
+    spriteContext.lineTo(side * 2, 22);
+    spriteContext.stroke();
+    spriteContext.restore();
+  };
+  drawArm(31, -1, -stride * 0.8);
+  drawArm(65, 1, stride * 0.8);
   spriteContext.restore();
 
   const suit = spriteContext.createLinearGradient(30, 48, 67, 91);
@@ -371,7 +389,12 @@ function createPlayerSprite() {
 }
 
 function drawPlayer() {
-  const bob = Math.sin(elapsed * 3.2) * 1.5;
+  const frames = playerAnimations[player.animationState];
+  const framesPerSecond = player.animationState === "running" ? 14 : 9;
+  const frameIndex = Math.floor(animationTime * framesPerSecond) % frames.length;
+  const bob = player.animationState === "idle"
+    ? Math.sin(animationTime * 2.4) * 1.5
+    : Math.sin(animationTime * framesPerSecond * 0.8) * (player.animationState === "running" ? 2 : 1);
   context.save();
   context.fillStyle = "rgba(5, 9, 24, 0.38)";
   context.beginPath();
@@ -380,7 +403,7 @@ function drawPlayer() {
   context.shadowColor = "rgba(154, 134, 255, 0.42)";
   context.shadowBlur = 12;
   context.drawImage(
-    playerSprite,
+    frames[frameIndex],
     player.x - PLAYER_WIDTH / 2,
     player.y - PLAYER_HEIGHT / 2 + bob,
     PLAYER_WIDTH,
@@ -419,7 +442,9 @@ function drawEnemy(enemy) {
   const variant = ENEMY_VARIANTS[enemy.type];
   context.save();
   context.translate(enemy.x, enemy.y);
-  context.rotate(Math.sin(elapsed * 2.4 + enemy.phase) * 0.06);
+  context.rotate(Math.sin(animationTime * 2.4 + enemy.phase) * 0.06);
+  const pulse = 0.96 + Math.sin(animationTime * 6 + enemy.phase) * 0.04;
+  context.scale(pulse, 1 / pulse);
   context.shadowColor = variant.glow;
   context.shadowBlur = 14;
   context.drawImage(
@@ -575,6 +600,25 @@ function createEnemyFormation() {
   ];
 }
 
+function updateEnemyPositions(delta) {
+  for (const enemy of enemies) {
+    enemy.x += enemy.velocityX * delta;
+    enemy.y += enemy.velocityY * delta;
+    const minX = enemy.width / 2;
+    const maxX = width - minX;
+    const minY = enemy.height / 2;
+    const maxY = height - minY;
+    if (enemy.x < minX || enemy.x > maxX) {
+      enemy.x = Math.max(minX, Math.min(maxX, enemy.x));
+      enemy.velocityX *= -1;
+    }
+    if (enemy.y < minY || enemy.y > maxY) {
+      enemy.y = Math.max(minY, Math.min(maxY, enemy.y));
+      enemy.velocityY *= -1;
+    }
+  }
+}
+
 function update(delta) {
   elapsed += delta;
   score = Math.floor(elapsed * 10);
@@ -588,8 +632,10 @@ function update(delta) {
   if (keys.has("arrowdown") || keys.has("s")) directionY += 1;
 
   const movementLength = Math.hypot(directionX, directionY);
+  const running = movementLength > 0 && keys.has("shift");
+  player.animationState = movementLength === 0 ? "idle" : running ? "running" : "walking";
   if (movementLength > 0) {
-    const movement = (player.speed * delta) / movementLength;
+    const movement = (player.speed * (running ? 1.45 : 1) * delta) / movementLength;
     player.x += directionX * movement;
     player.y += directionY * movement;
   }
@@ -620,20 +666,6 @@ function update(delta) {
   }
 
   for (const enemy of enemies) {
-    enemy.x += enemy.velocityX * delta;
-    enemy.y += enemy.velocityY * delta;
-    const minX = enemy.width / 2;
-    const maxX = width - minX;
-    const minY = enemy.height / 2;
-    const maxY = height - minY;
-    if (enemy.x < minX || enemy.x > maxX) {
-      enemy.x = Math.max(minX, Math.min(maxX, enemy.x));
-      enemy.velocityX *= -1;
-    }
-    if (enemy.y < minY || enemy.y > maxY) {
-      enemy.y = Math.max(minY, Math.min(maxY, enemy.y));
-      enemy.velocityY *= -1;
-    }
     const dx = enemy.x - player.x;
     const dy = enemy.y - player.y;
     if (Math.hypot(dx, dy) < enemy.radius + player.radius * 0.8) {
@@ -657,12 +689,13 @@ function update(delta) {
 }
 
 function frame(timestamp) {
-  if (gameState !== "playing") return;
   const delta = Math.min((timestamp - lastFrame) / 1000, 0.033);
   lastFrame = timestamp;
-  update(delta);
+  animationTime += delta;
+  if (gameState !== "ready") updateEnemyPositions(delta);
+  if (gameState === "playing") update(delta);
   drawScene();
-  if (gameState === "playing") requestAnimationFrame(frame);
+  requestAnimationFrame(frame);
 }
 
 function startGame() {
@@ -675,16 +708,18 @@ function startGame() {
   enemySpawnTimer = 2.8;
   player.x = width / 2;
   player.y = height - 55;
+  player.animationState = "idle";
   scoreElement.textContent = "0000";
   gameState = "playing";
   overlay.classList.add("is-hidden");
   lastFrame = performance.now();
   drawScene();
-  requestAnimationFrame(frame);
 }
 
 function endGame() {
   gameState = "over";
+  keys.clear();
+  player.animationState = "idle";
   overlay.classList.remove("is-hidden");
   overlayKicker.textContent = "FLIGHT COMPLETE";
   overlayTitle.innerHTML = `You scored ${score}<br />points.`;
@@ -697,7 +732,7 @@ playButton.addEventListener("click", startGame);
 
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
-  if (["arrowleft", "arrowright", "arrowup", "arrowdown", "w", "a", "s", "d"].includes(key)) {
+  if (["arrowleft", "arrowright", "arrowup", "arrowdown", "w", "a", "s", "d", "shift"].includes(key)) {
     event.preventDefault();
     keys.add(key);
   }
@@ -728,3 +763,4 @@ enemies = [
   createEnemy(2, width * 0.91, 165),
 ];
 drawScene();
+requestAnimationFrame(frame);
