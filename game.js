@@ -12,6 +12,7 @@ const width = canvas.width;
 const height = canvas.height;
 const PLAYER_WIDTH = 68;
 const PLAYER_HEIGHT = 88;
+const MAX_ENEMIES = 5;
 const ENEMY_VARIANTS = [
   { body: "#e96b91", light: "#ffd1df", glow: "rgba(255, 91, 143, 0.72)", cockpit: "#29233f" },
   { body: "#43c9cf", light: "#bafff4", glow: "rgba(63, 225, 219, 0.68)", cockpit: "#173849" },
@@ -551,6 +552,8 @@ function createAsteroid() {
 }
 
 function createEnemy(type, x, y) {
+  const horizontalDirection = Math.random() < 0.5 ? -1 : 1;
+  const verticalDirection = Math.random() < 0.5 ? -1 : 1;
   return {
     type,
     x,
@@ -558,17 +561,17 @@ function createEnemy(type, x, y) {
     width: 56,
     height: 46,
     radius: 20,
-    speed: 105 + Math.random() * 45,
-    drift: (Math.random() - 0.5) * 74,
+    velocityX: horizontalDirection * (45 + Math.random() * 55),
+    velocityY: verticalDirection * (35 + Math.random() * 45),
     phase: Math.random() * Math.PI * 2,
   };
 }
 
 function createEnemyFormation() {
   return [
-    createEnemy(0, width * 0.24, -28),
-    createEnemy(1, width * 0.5, -148),
-    createEnemy(2, width * 0.76, -268),
+    createEnemy(0, width * 0.22, height * 0.28),
+    createEnemy(1, width * 0.5, height * 0.46),
+    createEnemy(2, width * 0.78, height * 0.3),
   ];
 }
 
@@ -601,18 +604,35 @@ function update(delta) {
 
   enemySpawnTimer -= delta;
   if (enemySpawnTimer <= 0) {
-    const type = Math.floor(Math.random() * enemySprites.length);
-    const margin = 32;
-    enemies.push(createEnemy(type, margin + Math.random() * (width - margin * 2), -28));
+    if (enemies.length < MAX_ENEMIES) {
+      const type = Math.floor(Math.random() * enemySprites.length);
+      const marginX = 32;
+      const marginY = 32;
+      enemies.push(
+        createEnemy(
+          type,
+          marginX + Math.random() * (width - marginX * 2),
+          marginY + Math.random() * (height * 0.55 - marginY),
+        ),
+      );
+    }
     enemySpawnTimer = Math.max(1.8, 3.1 - elapsed * 0.002) * (0.8 + Math.random() * 0.4);
   }
 
   for (const enemy of enemies) {
-    enemy.y += enemy.speed * delta;
-    enemy.x += enemy.drift * delta;
-    if (enemy.x < enemy.width / 2 || enemy.x > width - enemy.width / 2) {
-      enemy.drift *= -1;
-      enemy.x = Math.max(enemy.width / 2, Math.min(width - enemy.width / 2, enemy.x));
+    enemy.x += enemy.velocityX * delta;
+    enemy.y += enemy.velocityY * delta;
+    const minX = enemy.width / 2;
+    const maxX = width - minX;
+    const minY = enemy.height / 2;
+    const maxY = height - minY;
+    if (enemy.x < minX || enemy.x > maxX) {
+      enemy.x = Math.max(minX, Math.min(maxX, enemy.x));
+      enemy.velocityX *= -1;
+    }
+    if (enemy.y < minY || enemy.y > maxY) {
+      enemy.y = Math.max(minY, Math.min(maxY, enemy.y));
+      enemy.velocityY *= -1;
     }
     const dx = enemy.x - player.x;
     const dy = enemy.y - player.y;
@@ -621,7 +641,6 @@ function update(delta) {
       return;
     }
   }
-  enemies = enemies.filter((enemy) => enemy.y < height + enemy.height);
 
   for (const asteroid of asteroids) {
     asteroid.y += asteroid.speed * delta;
