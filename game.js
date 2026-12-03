@@ -145,11 +145,11 @@ const player = {
 };
 const playerAnimations = {
   idle: [createPlayerSprite()],
-  walking: Array.from({ length: 6 }, (_, index) =>
-    createPlayerSprite(Math.sin((index / 6) * Math.PI * 2) * 0.32),
+  walking: Array.from({ length: 8 }, (_, index) =>
+    createPlayerSprite(Math.sin((index / 8) * Math.PI * 2) * 0.32),
   ),
-  running: Array.from({ length: 6 }, (_, index) =>
-    createPlayerSprite(Math.sin((index / 6) * Math.PI * 2) * 0.58),
+  running: Array.from({ length: 8 }, (_, index) =>
+    createPlayerSprite(Math.sin((index / 8) * Math.PI * 2) * 0.58),
   ),
 };
 const enemySprites = ENEMY_VARIANTS.map((_, index) => createEnemySprite(index));
@@ -811,7 +811,7 @@ function createPlayerSprite(stride = 0) {
 
 function drawPlayer() {
   const frames = playerAnimations[player.animationState];
-  const framesPerSecond = player.boostTime > 0 ? 17 : player.animationState === "running" ? 14 : 9;
+  const framesPerSecond = player.boostTime > 0 ? 22 : player.animationState === "running" ? 18 : 12;
   const frameIndex = Math.floor(animationTime * framesPerSecond) % frames.length;
   const bob = getPlayerBob();
   const spriteY = player.y - player.jumpHeight + bob;
@@ -1810,7 +1810,13 @@ function canUseLevelThreeAbilities() {
 }
 
 function activateJump() {
-  if (!canUseLevelThreeAbilities() || player.jumpsUsed >= 2) return false;
+  if (
+    !canUseLevelThreeAbilities() ||
+    player.jumpsUsed >= 2 ||
+    (player.jumpsUsed === 1 && player.jumpHeight <= 0)
+  ) {
+    return false;
+  }
   player.jumpsUsed += 1;
   player.jumpVelocity = player.jumpsUsed === 1 ? 520 : 460;
   spawnParticles(player.x, player.y + PLAYER_HEIGHT / 2, "#8de8f5", 10, 100);
