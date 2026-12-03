@@ -2524,11 +2524,19 @@ function applyCollectibleEffect(type) {
     player.shieldTime = Math.max(player.shieldTime, LEVEL_THREE_SHIELD_DURATION);
     player.shieldCooldown = 0;
   }
+  renderActivePowerUps();
 }
 
 function update(delta) {
   elapsed += delta;
   invulnerabilityTime = Math.max(0, invulnerabilityTime - delta);
+  if (gameState === "damaged") {
+    damageStateTime = Math.max(0, damageStateTime - delta);
+    if (damageStateTime === 0) {
+      gameState = "playing";
+      setGameStatus("playing");
+    }
+  }
   renderScore();
   renderTimer();
   updateLevelThreeAbilities(delta);
@@ -2631,6 +2639,11 @@ function update(delta) {
     if (rectanglesOverlap(playerBounds, collectibleBounds)) {
       const collectibleConfig = COLLECTIBLE_CONFIGS[collectible.type];
       const isSpecialReward = !COLLECTIBLE_TYPES.includes(collectible.type);
+      if (collectible.type === "coin" || collectible.type === "rareCoin") {
+        coinsCollected += 1;
+        renderCoinCount();
+      }
+      if (currentLevel >= 3) levelThreeRewardsCollected += 1;
       spawnParticles(
         collectible.x,
         collectible.y,
@@ -2683,7 +2696,7 @@ function stopGameFrame() {
 
 function frame(timestamp) {
   gameFrameId = null;
-  const delta = Math.min((timestamp - lastFrame) / 1000, 0.033);
+  const delta = Math.max(0, Math.min((timestamp - lastFrame) / 1000, 0.033));
   lastFrame = timestamp;
   if (gameState === "paused") return;
   animationTime += delta;
@@ -2753,8 +2766,9 @@ function startGame() {
 
 function endGame() {
   gameState = "game-over";
+  damageStateTime = 0;
   stopMusic();
-  setGameStatus("over");
+  setGameStatus("game-over");
   syncGameControls();
   clearInput();
   player.animationState = "idle";
@@ -2767,7 +2781,7 @@ function endGame() {
   overlay.classList.remove("is-hidden");
   overlayKicker.textContent = "RUN COMPLETE";
   overlayTitle.textContent = "Game over";
-  overlayCopy.textContent = "Your hull is depleted. Ready for another flight?";
+  overlayCopy.textContent = "All lives lost. Ready for another flight?";
   buttonLabel.textContent = "Restart run";
   drawScene();
 }
@@ -2776,7 +2790,7 @@ function winGame() {
   gameState = "completed";
   stopMusic();
   playSound("victory");
-  setGameStatus("won");
+  setGameStatus("completed");
   syncGameControls();
   clearInput();
   player.animationState = "idle";

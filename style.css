@@ -179,6 +179,14 @@ h1 {
   min-width: 0;
 }
 
+.game-panel.is-level-three .hud-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.hud-card[hidden] {
+  display: none;
+}
+
 .hud-card {
   display: grid;
   align-content: center;
@@ -251,15 +259,70 @@ h1 {
   color: #c6f4e3;
 }
 
+.lives-value {
+  color: #ffb6c4;
+}
+
+.coin-value {
+  color: #ffd28a;
+}
+
+.powerup-list {
+  display: grid;
+  gap: 3px;
+}
+
+.powerup-status {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.59rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.powerup-status[data-active="true"] {
+  color: #9af0d0;
+}
+
+.completion-content {
+  display: grid;
+  gap: 6px;
+}
+
+.completion-meter {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.completion-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #a78bfa, #74e6d0);
+  transition: width 180ms ease;
+}
+
+.completion-value {
+  font-size: 0.72rem;
+  color: #c9b9ff;
+}
+
+.status-card[data-state="damaged"] .status-value,
+.status-card[data-state="game-over"] .status-value {
+  color: #ff9eae;
+}
+
 .status-card[data-state="playing"] .status-value {
   color: #91ead0;
 }
 
-.status-card[data-state="over"] .status-value {
-  color: #ff9eae;
-}
-
-.status-card[data-state="won"] .status-value {
+.status-card[data-state="completed"] .status-value {
   color: #9af0d0;
 }
 
@@ -786,6 +849,10 @@ canvas {
     gap: 5px;
   }
 
+  .game-panel.is-level-three .hud-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .hud-card {
     gap: 6px;
     min-height: 58px;
@@ -810,6 +877,14 @@ canvas {
 
   .health-value {
     font-size: 0.6rem;
+  }
+
+  .powerup-status {
+    font-size: 0.48rem;
+  }
+
+  .completion-value {
+    font-size: 0.62rem;
   }
 
   .status-value {
