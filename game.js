@@ -22,6 +22,12 @@ const buttonLabel = document.querySelector("#button-label");
 const gameOverStats = document.querySelector("#game-over-stats");
 const finalScoreElement = document.querySelector("#final-score");
 const finalLevelElement = document.querySelector("#final-level");
+const survivalObjective = document.querySelector("#objective-survival");
+const survivalProgress = document.querySelector("#objective-survival-progress");
+const scoreObjective = document.querySelector("#objective-score");
+const scoreProgress = document.querySelector("#objective-score-progress");
+const collectObjective = document.querySelector("#objective-collect");
+const collectProgress = document.querySelector("#objective-collect-progress");
 
 const width = canvas.width;
 const height = canvas.height;
@@ -30,6 +36,9 @@ const PLAYER_HEIGHT = 88;
 const PLAYER_MAX_HEALTH = 3;
 const DAMAGE_COOLDOWN = 1.25;
 const LEVEL_SCORE_STEP = 250;
+const OBJECTIVE_SURVIVAL_SECONDS = 30;
+const OBJECTIVE_SCORE = 500;
+const OBJECTIVE_COLLECTIBLES = 3;
 const ENEMY_SPEED_PER_LEVEL = 0.15;
 const MAX_ENEMY_SPEED_MULTIPLIER = 2.5;
 const BASE_ENEMY_SPAWN_INTERVAL = 3.1;
@@ -90,6 +99,7 @@ let enemies = [];
 let collectibles = [];
 let score = 0;
 let collectibleScore = 0;
+let rewardsCollected = 0;
 let health = PLAYER_MAX_HEALTH;
 let currentLevel = 1;
 let elapsed = 0;
@@ -790,6 +800,26 @@ function renderScore() {
   levelElement.textContent = String(currentLevel).padStart(2, "0");
 }
 
+function updateObjective(objective, isComplete) {
+  objective.dataset.complete = String(isComplete);
+  objective.querySelector(".mission-check").textContent = isComplete ? "✓" : "○";
+}
+
+function renderMissionObjectives() {
+  const survived = elapsed >= OBJECTIVE_SURVIVAL_SECONDS;
+  const reachedScore = score >= OBJECTIVE_SCORE;
+  const collectedRewards = rewardsCollected >= OBJECTIVE_COLLECTIBLES;
+
+  survivalProgress.textContent = `${Math.min(Math.floor(elapsed), OBJECTIVE_SURVIVAL_SECONDS)} / ${OBJECTIVE_SURVIVAL_SECONDS} sec`;
+  scoreProgress.textContent = `${Math.min(score, OBJECTIVE_SCORE)} / ${OBJECTIVE_SCORE}`;
+  collectProgress.textContent = `${Math.min(rewardsCollected, OBJECTIVE_COLLECTIBLES)} / ${OBJECTIVE_COLLECTIBLES}`;
+  updateObjective(survivalObjective, survived);
+  updateObjective(scoreObjective, reachedScore);
+  updateObjective(collectObjective, collectedRewards);
+
+  return survived && reachedScore && collectedRewards;
+}
+
 function renderHealth() {
   healthValueElement.textContent = `${health} / ${PLAYER_MAX_HEALTH}`;
   healthMeter.setAttribute("aria-valuenow", String(health));
@@ -813,13 +843,16 @@ function setGameStatus(state) {
       ? "PAUSED"
       : state === "over"
         ? "GAME OVER"
-        : "READY";
+        : state === "won"
+          ? "VICTORY"
+          : "READY";
 }
 
 function syncGameControls() {
   const isReady = gameState === "ready";
   const isPaused = gameState === "paused";
-  pauseButton.disabled = isReady || gameState === "over";
+  const isFinished = gameState === "over" || gameState === "won";
+  pauseButton.disabled = isReady || isFinished;
   pauseButton.textContent = isPaused ? "Resume" : "Pause";
   pauseButton.setAttribute("aria-label", isPaused ? "Resume game" : "Pause game");
   restartButton.disabled = isReady;
@@ -895,6 +928,9 @@ function playSound(sound) {
   } else if (sound === "level") {
     playTone(440, 660, 0.24, "triangle", 0.13);
     playTone(660, 990, 0.32, "triangle", 0.1, 0.14);
+  } else if (sound === "victory") {
+    playTone(523, 784, 0.28, "triangle", 0.14);
+    playTone(784, 1047, 0.38, "triangle", 0.12, 0.16);
   }
 }
 
@@ -934,6 +970,7 @@ function updateSoundButton() {
 
 function addCollectedScore(points) {
   collectibleScore += points;
+  rewardsCollected += 1;
   renderScore();
 }
 
@@ -1043,6 +1080,7 @@ function update(delta) {
   }
 
   asteroids = asteroids.filter((asteroid) => asteroid.y < height + asteroid.radius);
+  if (renderMissionObjectives()) winGame();
 }
 
 function frame(timestamp) {
@@ -1065,6 +1103,7 @@ function startGame() {
   enemies = createEnemyFormation();
   elapsed = 0;
   collectibleScore = 0;
+  rewardsCollected = 0;
   currentLevel = 1;
   health = PLAYER_MAX_HEALTH;
   invulnerabilityTime = 0;
@@ -1076,12 +1115,13 @@ function startGame() {
   player.animationState = "idle";
   collectibles = createCollectibleFormation();
   renderScore();
+  renderMissionObjectives();
   renderTimer();
   renderHealth();
   setGameStatus("playing");
   gameState = "playing";
   syncGameControls();
-  overlay.classList.remove("is-game-over");
+  overlay.classList.remove("is-game-over", "is-victory");
   gameOverStats.hidden = true;
   overlay.classList.add("is-hidden");
   lastFrame = performance.now();
@@ -1100,12 +1140,34 @@ function endGame() {
   finalScoreElement.textContent = String(score).padStart(4, "0");
   finalLevelElement.textContent = String(currentLevel).padStart(2, "0");
   gameOverStats.hidden = false;
+  overlay.classList.remove("is-victory");
   overlay.classList.add("is-game-over");
   overlay.classList.remove("is-hidden");
   overlayKicker.textContent = "RUN COMPLETE";
   overlayTitle.textContent = "Game over";
   overlayCopy.textContent = "Your hull is depleted. Ready for another flight?";
   buttonLabel.textContent = "Restart run";
+  drawScene();
+}
+
+function winGame() {
+  gameState = "won";
+  stopMusic();
+  playSound("victory");
+  setGameStatus("won");
+  syncGameControls();
+  keys.clear();
+  player.animationState = "idle";
+  finalScoreElement.textContent = String(score).padStart(4, "0");
+  finalLevelElement.textContent = String(currentLevel).padStart(2, "0");
+  gameOverStats.hidden = false;
+  overlay.classList.remove("is-game-over");
+  overlay.classList.add("is-victory");
+  overlay.classList.remove("is-hidden");
+  overlayKicker.textContent = "MISSION ACCOMPLISHED";
+  overlayTitle.textContent = "Starfall Ace";
+  overlayCopy.textContent = "Every objective complete. The stars are yours.";
+  buttonLabel.textContent = "Play again";
   drawScene();
 }
 
@@ -1139,7 +1201,7 @@ window.addEventListener("keydown", (event) => {
       if (!wasPressed && ["arrowup", "w"].includes(key) && gameState === "playing") playSound("jump");
     }
   }
-  if (key === " " && ["ready", "over"].includes(gameState)) {
+  if (key === " " && ["ready", "over", "won"].includes(gameState)) {
     event.preventDefault();
     startGame();
   }
@@ -1167,6 +1229,7 @@ enemies = [
 ];
 collectibles = createCollectibleFormation();
 renderScore();
+renderMissionObjectives();
 renderTimer();
 renderHealth();
 setGameStatus("ready");
