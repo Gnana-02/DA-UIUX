@@ -67,7 +67,7 @@ let asteroids = [];
 let enemies = [];
 let collectibles = [];
 let score = 0;
-let bonusScore = 0;
+let collectibleScore = 0;
 let elapsed = 0;
 let animationTime = 0;
 let spawnTimer = 0;
@@ -738,10 +738,19 @@ function updateEnemyPositions(delta) {
   }
 }
 
+function renderScore() {
+  score = Math.floor(elapsed * 10) + collectibleScore;
+  scoreElement.textContent = String(score).padStart(4, "0");
+}
+
+function addCollectedScore(points) {
+  collectibleScore += points;
+  renderScore();
+}
+
 function update(delta) {
   elapsed += delta;
-  score = Math.floor(elapsed * 10) + bonusScore;
-  scoreElement.textContent = String(score).padStart(4, "0");
+  renderScore();
 
   let directionX = 0;
   let directionY = 0;
@@ -823,14 +832,12 @@ function update(delta) {
       bottom: collectible.y + collectible.height / 2,
     };
     if (rectanglesOverlap(playerBounds, collectibleBounds)) {
-      bonusScore += collectible.value;
-      score += collectible.value;
+      addCollectedScore(collectible.value);
     } else {
       remainingCollectibles.push(collectible);
     }
   }
   collectibles = remainingCollectibles;
-  scoreElement.textContent = String(score).padStart(4, "0");
 
   for (const asteroid of asteroids) {
     asteroid.y += asteroid.speed * delta;
@@ -860,8 +867,8 @@ function startGame() {
   keys.clear();
   asteroids = [];
   enemies = createEnemyFormation();
-  score = 0;
   elapsed = 0;
+  collectibleScore = 0;
   spawnTimer = 0.65;
   enemySpawnTimer = 2.8;
   collectibleSpawnTimer = 1.8;
@@ -869,8 +876,7 @@ function startGame() {
   player.y = height - 55;
   player.animationState = "idle";
   collectibles = createCollectibleFormation();
-  scoreElement.textContent = "0000";
-  bonusScore = 0;
+  renderScore();
   gameState = "playing";
   overlay.classList.add("is-hidden");
   lastFrame = performance.now();
