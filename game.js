@@ -40,8 +40,11 @@ const overlayCopy = document.querySelector("#overlay-copy");
 const playButton = document.querySelector("#play-button");
 const buttonLabel = document.querySelector("#button-label");
 const gameOverStats = document.querySelector("#game-over-stats");
+const achievementCard = document.querySelector("#achievement-card");
 const finalScoreElement = document.querySelector("#final-score");
 const finalLevelElement = document.querySelector("#final-level");
+const finalCoinsElement = document.querySelector("#final-coins");
+const finalRewardsElement = document.querySelector("#final-rewards");
 const survivalObjective = document.querySelector("#objective-survival");
 const survivalProgress = document.querySelector("#objective-survival-progress");
 const scoreObjective = document.querySelector("#objective-score");
@@ -105,6 +108,15 @@ const OBJECTIVE_SCORE = 500;
 const OBJECTIVE_COLLECTIBLES = 3;
 const LEVEL_THREE_OBJECTIVE_REWARDS = 5;
 const BOSS_ATTACK_PATTERNS = ["fan", "rain", "ring"];
+const VICTORY_CELEBRATION_DURATION = 3.6;
+const VICTORY_BURST_INTERVAL = 0.48;
+const VICTORY_BURST_ANCHORS = [
+  { x: 82, y: 82 },
+  { x: 718, y: 92 },
+  { x: 104, y: 356 },
+  { x: 696, y: 352 },
+];
+const VICTORY_PARTICLE_COLORS = ["#ffd166", "#8de8f5", "#d8a2ff", "#9affdf"];
 const BOSS_ATTACK_LABELS = {
   fan: "EMBER FAN VOLLEY",
   rain: "CINDER RAIN",
@@ -245,6 +257,9 @@ let lives = PLAYER_MAX_LIVES;
 let currentLevel = 1;
 let elapsed = 0;
 let animationTime = 0;
+let victoryAnimationTime = 0;
+let victoryBurstTimer = 0;
+let victoryBurstIndex = 0;
 let levelThreeStartTime = 0;
 let invulnerabilityTime = 0;
 let damageStateTime = 0;
@@ -1748,6 +1763,26 @@ function updateEffects(delta) {
   }
 }
 
+function updateVictoryAnimation(delta) {
+  if (victoryAnimationTime <= 0) return;
+  victoryAnimationTime = Math.max(0, victoryAnimationTime - delta);
+  victoryBurstTimer -= delta;
+  if (victoryBurstTimer > 0) return;
+
+  const anchor = VICTORY_BURST_ANCHORS[victoryBurstIndex % VICTORY_BURST_ANCHORS.length];
+  const color = VICTORY_PARTICLE_COLORS[victoryBurstIndex % VICTORY_PARTICLE_COLORS.length];
+  victoryBurstIndex += 1;
+  spawnParticles(
+    anchor.x + (Math.random() - 0.5) * 34,
+    anchor.y + (Math.random() - 0.5) * 28,
+    color,
+    14,
+    150,
+  );
+  spawnShockwave(anchor.x, anchor.y, color, 62, 0.48);
+  victoryBurstTimer = VICTORY_BURST_INTERVAL;
+}
+
 function drawEffects() {
   for (const shockwave of shockwaves) {
     const progress = shockwave.age / shockwave.lifetime;
@@ -3210,15 +3245,25 @@ function frame(timestamp) {
   animationTime += delta;
   if (isGameActive()) updateEnemyPositions(delta);
   if (isGameActive()) update(delta);
+  updateVictoryAnimation(delta);
   updateEffects(delta);
   drawScene();
-  if (gameState === "ready" || isGameActive() || particles.length || shockwaves.length) {
+  if (
+    gameState === "ready" ||
+    isGameActive() ||
+    particles.length ||
+    shockwaves.length ||
+    victoryAnimationTime > 0
+  ) {
     scheduleGameFrame();
   }
 }
 
 function startGame() {
   clearInput();
+  victoryAnimationTime = 0;
+  victoryBurstTimer = 0;
+  victoryBurstIndex = 0;
   asteroids = [];
   enemies = createEnemyFormation();
   playerProjectiles = [];
@@ -3278,6 +3323,7 @@ function startGame() {
   syncGameControls();
   overlay.classList.remove("is-game-over", "is-victory");
   gameOverStats.hidden = true;
+  achievementCard.hidden = true;
   overlay.classList.add("is-hidden");
   lastFrame = performance.now();
   startMusic();
@@ -3285,8 +3331,17 @@ function startGame() {
   scheduleGameFrame();
 }
 
+function renderFinalRunSummary() {
+  finalScoreElement.textContent = String(score).padStart(4, "0");
+  finalLevelElement.textContent = String(currentLevel).padStart(2, "0");
+  finalCoinsElement.textContent = String(coinsCollected).padStart(2, "0");
+  finalRewardsElement.textContent = String(rewardsCollected).padStart(2, "0");
+}
+
 function endGame() {
   gameState = "game-over";
+  victoryAnimationTime = 0;
+  victoryBurstTimer = 0;
   damageStateTime = 0;
   bossHud.hidden = true;
   touchFireButton.hidden = true;
@@ -3296,21 +3351,25 @@ function endGame() {
   clearInput();
   player.animationState = "idle";
   invulnerabilityTime = 0;
-  finalScoreElement.textContent = String(score).padStart(4, "0");
-  finalLevelElement.textContent = String(currentLevel).padStart(2, "0");
+  renderFinalRunSummary();
   gameOverStats.hidden = false;
+  achievementCard.hidden = true;
   overlay.classList.remove("is-victory");
   overlay.classList.add("is-game-over");
   overlay.classList.remove("is-hidden");
   overlayKicker.textContent = "RUN COMPLETE";
   overlayTitle.textContent = "Game over";
   overlayCopy.textContent = "All lives lost. Ready for another flight?";
-  buttonLabel.textContent = "Restart run";
+  buttonLabel.textContent = "Try again";
   drawScene();
 }
 
 function winGame() {
+  if (gameState === "completed") return;
   gameState = "completed";
+  victoryAnimationTime = prefersReducedMotion ? 0 : VICTORY_CELEBRATION_DURATION;
+  victoryBurstTimer = 0;
+  victoryBurstIndex = 0;
   bossHud.hidden = true;
   touchFireButton.hidden = true;
   stopMusic();
@@ -3319,16 +3378,16 @@ function winGame() {
   syncGameControls();
   clearInput();
   player.animationState = "idle";
-  finalScoreElement.textContent = String(score).padStart(4, "0");
-  finalLevelElement.textContent = String(currentLevel).padStart(2, "0");
+  renderFinalRunSummary();
   gameOverStats.hidden = false;
+  achievementCard.hidden = false;
   overlay.classList.remove("is-game-over");
   overlay.classList.add("is-victory");
   overlay.classList.remove("is-hidden");
-  overlayKicker.textContent = "MISSION ACCOMPLISHED";
+  overlayKicker.textContent = "WARDEN DEFEATED";
   overlayTitle.textContent = "Starfall Ace";
-  overlayCopy.textContent = "The Emberfall Warden is defeated. Level 3 is complete.";
-  buttonLabel.textContent = "Play again";
+  overlayCopy.textContent = "Emberfall is safe. Your Level 3 run is complete.";
+  buttonLabel.textContent = "Replay full run";
   drawScene();
 }
 

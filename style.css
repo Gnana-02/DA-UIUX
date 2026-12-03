@@ -610,6 +610,74 @@ canvas {
   display: none;
 }
 
+.achievement-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(123, 236, 199, 0.3);
+  border-radius: 11px;
+  background: linear-gradient(110deg, rgba(67, 172, 142, 0.16), rgba(255, 255, 255, 0.035));
+  text-align: left;
+}
+
+.achievement-card[hidden] {
+  display: none;
+}
+
+.is-victory .achievement-card {
+  animation: achievement-reveal 420ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+@keyframes achievement-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.achievement-icon {
+  display: grid;
+  flex: 0 0 38px;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgba(159, 255, 220, 0.46);
+  border-radius: 50%;
+  color: #b7ffe3;
+  background: rgba(108, 222, 181, 0.14);
+  box-shadow: 0 0 18px rgba(106, 231, 197, 0.13);
+  font-size: 1.35rem;
+}
+
+.achievement-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.achievement-kicker {
+  color: #8cebc8;
+  font-family: var(--mono);
+  font-size: 0.53rem;
+  letter-spacing: 0.12em;
+}
+
+.achievement-name {
+  color: #f0fff8;
+  font-size: 0.88rem;
+}
+
+.achievement-description {
+  color: #aeb9c4;
+  font-size: 0.7rem;
+}
+
 .game-over-stat {
   display: grid;
   gap: 7px;
@@ -631,6 +699,10 @@ canvas {
   font-family: var(--mono);
   font-size: clamp(1.05rem, 4vw, 1.35rem);
   font-variant-numeric: tabular-nums;
+}
+
+.is-victory .game-over-stat {
+  border-color: rgba(116, 220, 187, 0.2);
 }
 
 .mission-tracker {
@@ -1026,6 +1098,11 @@ canvas {
     padding: 10px 12px;
   }
 
+  .is-victory .overlay-content {
+    max-height: calc(100% - 8px);
+    overflow-y: auto;
+  }
+
   .overlay-content h2 {
     margin: 8px 0;
     font-size: clamp(1.3rem, 6vw, 1.75rem);
@@ -1051,6 +1128,31 @@ canvas {
   .game-over-stats {
     gap: 6px;
     margin: 7px 0;
+  }
+
+  .achievement-card {
+    gap: 8px;
+    margin: 7px 0;
+    padding: 7px 8px;
+  }
+
+  .achievement-icon {
+    flex-basis: 32px;
+    width: 32px;
+    height: 32px;
+    font-size: 1.1rem;
+  }
+
+  .achievement-kicker {
+    font-size: 0.45rem;
+  }
+
+  .achievement-name {
+    font-size: 0.72rem;
+  }
+
+  .achievement-description {
+    font-size: 0.6rem;
   }
 
   .game-over-stat {
