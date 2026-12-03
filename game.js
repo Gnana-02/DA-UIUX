@@ -39,6 +39,9 @@ backgroundCanvas.height = height;
 const backgroundContext = backgroundCanvas.getContext("2d", { alpha: false });
 const PLAYER_WIDTH = 68;
 const PLAYER_HEIGHT = 88;
+const PLAYER_HITBOX_WIDTH = 46;
+const PLAYER_HITBOX_HEIGHT = 76;
+const PLAYER_HITBOX_OFFSET_Y = -2;
 const PLAYER_MAX_HEALTH = 3;
 const DAMAGE_COOLDOWN = 1.25;
 const LEVEL_SCORE_STEP = 250;
@@ -90,7 +93,6 @@ const horizonStructures = [
 const player = {
   x: width * 0.76,
   y: height - 55,
-  radius: 25,
   speed: 370,
   animationState: "idle",
 };
@@ -129,6 +131,7 @@ let collectibleSpawnTimer = 0;
 let lastFrame = performance.now();
 let gameState = "ready";
 let screenEffectFrame = null;
+let gameFrameId = null;
 
 function drawBackground() {
   const context = backgroundContext;
@@ -464,8 +467,6 @@ function drawPlayer() {
   context.beginPath();
   context.ellipse(player.x, player.y + PLAYER_HEIGHT / 2 - 3, PLAYER_WIDTH * 0.38, 4, 0, 0, Math.PI * 2);
   context.fill();
-  context.shadowColor = "rgba(154, 134, 255, 0.42)";
-  context.shadowBlur = 12;
   context.drawImage(
     frames[frameIndex],
     player.x - PLAYER_WIDTH / 2,
@@ -484,12 +485,32 @@ function getPlayerBob() {
 
 function getPlayerBounds() {
   const bob = getPlayerBob();
+  const centerY = player.y + PLAYER_HITBOX_OFFSET_Y + bob;
   return {
-    left: player.x - PLAYER_WIDTH / 2,
-    right: player.x + PLAYER_WIDTH / 2,
-    top: player.y - PLAYER_HEIGHT / 2 + bob,
-    bottom: player.y + PLAYER_HEIGHT / 2 + bob,
+    left: player.x - PLAYER_HITBOX_WIDTH / 2,
+    right: player.x + PLAYER_HITBOX_WIDTH / 2,
+    top: centerY - PLAYER_HITBOX_HEIGHT / 2,
+    bottom: centerY + PLAYER_HITBOX_HEIGHT / 2,
   };
+}
+
+function getEnemyBounds(enemy) {
+  const hitboxWidth = enemy.width * 0.76;
+  const hitboxHeight = enemy.height * 0.76;
+  return {
+    left: enemy.x - hitboxWidth / 2,
+    right: enemy.x + hitboxWidth / 2,
+    top: enemy.y - hitboxHeight / 2,
+    bottom: enemy.y + hitboxHeight / 2,
+  };
+}
+
+function circleOverlapsRectangle(circle, rectangle) {
+  const closestX = Math.max(rectangle.left, Math.min(circle.x, rectangle.right));
+  const closestY = Math.max(rectangle.top, Math.min(circle.y, rectangle.bottom));
+  const distanceX = circle.x - closestX;
+  const distanceY = circle.y - closestY;
+  return distanceX * distanceX + distanceY * distanceY < circle.radius * circle.radius;
 }
 
 function rectanglesOverlap(first, second) {
@@ -509,13 +530,11 @@ function drawAsteroid(asteroid) {
   context.strokeStyle = "#afb2c8";
   context.lineWidth = 2;
   context.beginPath();
-  asteroid.points.forEach((point, index) => {
-    const angle = (index / asteroid.points.length) * Math.PI * 2;
-    const x = Math.cos(angle) * asteroid.radius * point;
-    const y = Math.sin(angle) * asteroid.radius * point;
-    if (index === 0) context.moveTo(x, y);
-    else context.lineTo(x, y);
-  });
+  for (let index = 0; index < asteroid.vertices.length; index += 1) {
+    const vertex = asteroid.vertices[index];
+    if (index === 0) context.moveTo(vertex.x, vertex.y);
+    else context.lineTo(vertex.x, vertex.y);
+  }
   context.closePath();
   context.fill();
   context.stroke();
@@ -528,14 +547,11 @@ function drawAsteroid(asteroid) {
 }
 
 function drawEnemy(enemy) {
-  const variant = ENEMY_VARIANTS[enemy.type];
   context.save();
   context.translate(enemy.x, enemy.y);
   context.rotate(Math.sin(animationTime * 2.4 + enemy.phase) * 0.06);
   const pulse = 0.96 + Math.sin(animationTime * 6 + enemy.phase) * 0.04;
   context.scale(pulse, 1 / pulse);
-  context.shadowColor = variant.glow;
-  context.shadowBlur = 14;
   context.drawImage(
     enemySprites[enemy.type],
     -enemy.width / 2,
@@ -819,14 +835,27 @@ function createEnemySprite(type) {
 function createAsteroid() {
   const radius = 15 + Math.random() * 16;
   const pointCount = 8;
+  const vertices = Array.from({ length: pointCount }, (_, index) => {
+    const angle = (index / pointCount) * Math.PI * 2;
+    const pointRadius = radius * (0.76 + Math.random() * 0.42);
+    return {
+      x: Math.cos(angle) * pointRadius,
+      y: Math.sin(angle) * pointRadius,
+    };
+  });
+  const collisionRadius = vertices.reduce(
+    (maximum, vertex) => Math.max(maximum, Math.hypot(vertex.x, vertex.y)),
+    0,
+  );
   return {
-    x: radius + Math.random() * (width - radius * 2),
-    y: -radius,
+    x: collisionRadius + Math.random() * (width - collisionRadius * 2),
+    y: -collisionRadius,
     radius,
+    collisionRadius,
     speed: 145 + Math.random() * 100 + Math.min(score * 0.45, 170),
     rotation: Math.random() * Math.PI,
     spin: (Math.random() - 0.5) * 2.2,
-    points: Array.from({ length: pointCount }, () => 0.76 + Math.random() * 0.42),
+    vertices,
   };
 }
 
@@ -865,12 +894,13 @@ function getEnemySpawnInterval() {
 }
 
 function createCollectible(type, x, y) {
+  const size = type === "star" ? 26 : 22;
   return {
     type,
     x,
     y,
-    width: 30,
-    height: 30,
+    width: size,
+    height: type === "bonus" ? 25 : size,
     value: COLLECTIBLE_CONFIGS[type].value,
     phase: Math.random() * Math.PI * 2,
   };
@@ -906,15 +936,19 @@ function updateEnemyPositions(delta) {
 
 function renderScore() {
   score = Math.floor(elapsed * 10) + collectibleScore;
-  scoreElement.textContent = String(score).padStart(4, "0");
+  const formattedScore = String(score).padStart(4, "0");
+  if (scoreElement.textContent !== formattedScore) scoreElement.textContent = formattedScore;
   const nextLevel = Math.floor(score / LEVEL_SCORE_STEP) + 1;
   if (nextLevel > currentLevel && gameState === "playing") playSound("level");
   currentLevel = nextLevel;
-  levelElement.textContent = String(currentLevel).padStart(2, "0");
+  const formattedLevel = String(currentLevel).padStart(2, "0");
+  if (levelElement.textContent !== formattedLevel) levelElement.textContent = formattedLevel;
 }
 
 function updateObjective(objective, isComplete) {
-  objective.dataset.complete = String(isComplete);
+  const completeValue = String(isComplete);
+  if (objective.dataset.complete === completeValue) return;
+  objective.dataset.complete = completeValue;
   objective.querySelector(".mission-check").textContent = isComplete ? "✓" : "○";
 }
 
@@ -923,9 +957,12 @@ function renderMissionObjectives() {
   const reachedScore = score >= OBJECTIVE_SCORE;
   const collectedRewards = rewardsCollected >= OBJECTIVE_COLLECTIBLES;
 
-  survivalProgress.textContent = `${Math.min(Math.floor(elapsed), OBJECTIVE_SURVIVAL_SECONDS)} / ${OBJECTIVE_SURVIVAL_SECONDS} sec`;
-  scoreProgress.textContent = `${Math.min(score, OBJECTIVE_SCORE)} / ${OBJECTIVE_SCORE}`;
-  collectProgress.textContent = `${Math.min(rewardsCollected, OBJECTIVE_COLLECTIBLES)} / ${OBJECTIVE_COLLECTIBLES}`;
+  const survivalText = `${Math.min(Math.floor(elapsed), OBJECTIVE_SURVIVAL_SECONDS)} / ${OBJECTIVE_SURVIVAL_SECONDS} sec`;
+  const scoreText = `${Math.min(score, OBJECTIVE_SCORE)} / ${OBJECTIVE_SCORE}`;
+  const collectText = `${Math.min(rewardsCollected, OBJECTIVE_COLLECTIBLES)} / ${OBJECTIVE_COLLECTIBLES}`;
+  if (survivalProgress.textContent !== survivalText) survivalProgress.textContent = survivalText;
+  if (scoreProgress.textContent !== scoreText) scoreProgress.textContent = scoreText;
+  if (collectProgress.textContent !== collectText) collectProgress.textContent = collectText;
   updateObjective(survivalObjective, survived);
   updateObjective(scoreObjective, reachedScore);
   updateObjective(collectObjective, collectedRewards);
@@ -945,7 +982,8 @@ function renderTimer() {
   const totalSeconds = Math.floor(elapsed);
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
-  timerElement.textContent = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  const formattedTime = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  if (timerElement.textContent !== formattedTime) timerElement.textContent = formattedTime;
 }
 
 function setGameStatus(state) {
@@ -1014,6 +1052,7 @@ function releaseTouchInputsForButton(button) {
 function togglePause() {
   if (gameState === "playing") {
     gameState = "paused";
+    stopGameFrame();
     clearInput();
     stopMusic();
     setGameStatus("paused");
@@ -1026,6 +1065,7 @@ function togglePause() {
     syncGameControls();
     startMusic();
     drawScene();
+    scheduleGameFrame();
   }
 }
 
@@ -1193,12 +1233,7 @@ function update(delta) {
 
   const playerBounds = getPlayerBounds();
   for (const enemy of enemies) {
-    const enemyBounds = {
-      left: enemy.x - enemy.width / 2,
-      right: enemy.x + enemy.width / 2,
-      top: enemy.y - enemy.height / 2,
-      bottom: enemy.y + enemy.height / 2,
-    };
+    const enemyBounds = getEnemyBounds(enemy);
     if (rectanglesOverlap(playerBounds, enemyBounds)) {
       damagePlayer();
       if (gameState !== "playing") return;
@@ -1229,31 +1264,42 @@ function update(delta) {
   for (const asteroid of asteroids) {
     asteroid.y += asteroid.speed * delta;
     asteroid.rotation += asteroid.spin * delta;
-    const dx = asteroid.x - player.x;
-    const dy = asteroid.y - player.y;
-    if (Math.hypot(dx, dy) < asteroid.radius + player.radius * 0.86) {
+    if (circleOverlapsRectangle(
+      { x: asteroid.x, y: asteroid.y, radius: asteroid.collisionRadius },
+      playerBounds,
+    )) {
       damagePlayer();
       if (gameState !== "playing") return;
     }
   }
 
-  asteroids = asteroids.filter((asteroid) => asteroid.y < height + asteroid.radius);
+  asteroids = asteroids.filter((asteroid) => asteroid.y < height + asteroid.collisionRadius);
   if (renderMissionObjectives()) winGame();
 }
 
+function scheduleGameFrame() {
+  if (gameFrameId === null) gameFrameId = requestAnimationFrame(frame);
+}
+
+function stopGameFrame() {
+  if (gameFrameId === null) return;
+  cancelAnimationFrame(gameFrameId);
+  gameFrameId = null;
+}
+
 function frame(timestamp) {
+  gameFrameId = null;
   const delta = Math.min((timestamp - lastFrame) / 1000, 0.033);
   lastFrame = timestamp;
-  if (gameState === "paused") {
-    requestAnimationFrame(frame);
-    return;
-  }
+  if (gameState === "paused") return;
   animationTime += delta;
-  if (gameState !== "ready") updateEnemyPositions(delta);
+  if (gameState === "playing") updateEnemyPositions(delta);
   if (gameState === "playing") update(delta);
   updateEffects(delta);
   drawScene();
-  requestAnimationFrame(frame);
+  if (gameState === "ready" || gameState === "playing" || particles.length || shockwaves.length) {
+    scheduleGameFrame();
+  }
 }
 
 function startGame() {
@@ -1289,6 +1335,7 @@ function startGame() {
   lastFrame = performance.now();
   startMusic();
   drawScene();
+  scheduleGameFrame();
 }
 
 function endGame() {
@@ -1432,4 +1479,4 @@ syncGameControls();
 updateSoundButton();
 drawBackground();
 drawScene();
-requestAnimationFrame(frame);
+scheduleGameFrame();

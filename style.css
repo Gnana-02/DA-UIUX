@@ -417,11 +417,9 @@ canvas {
 @keyframes victory-glow {
   from {
     filter: drop-shadow(0 0 5px rgba(106, 231, 197, 0.08));
-    transform: scale(1);
   }
   to {
     filter: drop-shadow(0 0 13px rgba(106, 231, 197, 0.22));
-    transform: scale(1.012);
   }
 }
 
