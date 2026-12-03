@@ -2,6 +2,7 @@ const canvas = document.querySelector("#game-canvas");
 const context = canvas.getContext("2d", { alpha: false });
 const canvasWrap = document.querySelector(".canvas-wrap");
 const scoreElement = document.querySelector("#score");
+const rewardCountElement = document.querySelector("#reward-count");
 const healthMeter = document.querySelector("#health-meter");
 const healthFill = document.querySelector("#health-fill");
 const healthValueElement = document.querySelector("#health-value");
@@ -87,10 +88,16 @@ const MIN_ENEMY_SPAWN_INTERVAL = 1.5;
 const MAX_ENEMIES = 5;
 const MAX_COLLECTIBLES = 7;
 const COLLECTIBLE_TYPES = ["coin", "star", "bonus"];
+const LEVEL_THREE_REWARD_SEQUENCE = ["rareCoin", "relic", "health", "boost", "shield"];
 const COLLECTIBLE_CONFIGS = {
-  coin: { value: 25, color: "#ffd166", glow: "rgba(255, 202, 92, 0.8)" },
-  star: { value: 50, color: "#8de8f5", glow: "rgba(99, 224, 245, 0.8)" },
-  bonus: { value: 100, color: "#d8a2ff", glow: "rgba(193, 124, 255, 0.85)" },
+  coin: { value: 25, color: "#ffd166", glow: "rgba(255, 202, 92, 0.8)", width: 22, height: 22, sound: "coin" },
+  star: { value: 50, color: "#8de8f5", glow: "rgba(99, 224, 245, 0.8)", width: 26, height: 26, sound: "collect" },
+  bonus: { value: 100, color: "#d8a2ff", glow: "rgba(193, 124, 255, 0.85)", width: 22, height: 25, sound: "collect" },
+  rareCoin: { value: 175, color: "#ffe38a", glow: "rgba(255, 203, 78, 0.95)", width: 30, height: 30, sound: "rare" },
+  relic: { value: 250, color: "#e1a3ff", glow: "rgba(195, 115, 255, 0.95)", width: 30, height: 30, sound: "relic" },
+  health: { value: 40, color: "#ff86a7", glow: "rgba(255, 101, 151, 0.9)", width: 26, height: 26, sound: "health" },
+  boost: { value: 60, color: "#83e7ff", glow: "rgba(91, 214, 255, 0.9)", width: 26, height: 26, sound: "powerup" },
+  shield: { value: 60, color: "#9affdf", glow: "rgba(106, 255, 210, 0.9)", width: 26, height: 26, sound: "powerup" },
 };
 const ENEMY_VARIANTS = [
   { body: "#e96b91", light: "#ffd1df", glow: "rgba(255, 91, 143, 0.72)", cockpit: "#29233f" },
@@ -179,6 +186,7 @@ const shockwaves = [];
 let score = 0;
 let collectibleScore = 0;
 let rewardsCollected = 0;
+let levelThreeRewardQueue = [];
 let health = PLAYER_MAX_HEALTH;
 let currentLevel = 1;
 let elapsed = 0;
@@ -1566,21 +1574,29 @@ function drawCollectible(collectible) {
   context.strokeStyle = "#fff4d6";
   context.lineWidth = 2;
 
-  if (collectible.type === "coin") {
-    const coin = context.createLinearGradient(-11, -11, 11, 11);
+  if (collectible.type === "coin" || collectible.type === "rareCoin") {
+    const radius = collectible.type === "rareCoin" ? 14 : 11;
+    const coin = context.createLinearGradient(-radius, -radius, radius, radius);
     coin.addColorStop(0, "#fff2a8");
     coin.addColorStop(0.5, config.color);
     coin.addColorStop(1, "#e99b38");
     context.fillStyle = coin;
     context.beginPath();
-    context.arc(0, 0, 11, 0, Math.PI * 2);
+    context.arc(0, 0, radius, 0, Math.PI * 2);
     context.fill();
     context.stroke();
     context.strokeStyle = "#fff4d6";
     context.beginPath();
-    context.arc(0, 0, 6, 0, Math.PI * 2);
+    context.arc(0, 0, radius * 0.55, 0, Math.PI * 2);
     context.stroke();
-    context.fillRect(-1, -5, 2, 10);
+    context.fillRect(-1.5, -radius * 0.48, 3, radius * 0.96);
+    if (collectible.type === "rareCoin") {
+      context.setLineDash([2, 3]);
+      context.lineWidth = 1.5;
+      context.beginPath();
+      context.arc(0, 0, radius + 3, 0, Math.PI * 2);
+      context.stroke();
+    }
   } else if (collectible.type === "star") {
     context.beginPath();
     for (let point = 0; point < 10; point += 1) {
@@ -1591,6 +1607,66 @@ function drawCollectible(collectible) {
       if (point === 0) context.moveTo(x, y);
       else context.lineTo(x, y);
     }
+    context.closePath();
+    context.fill();
+    context.stroke();
+  } else if (collectible.type === "relic") {
+    context.beginPath();
+    for (let point = 0; point < 8; point += 1) {
+      const angle = -Math.PI / 2 + (point * Math.PI) / 4;
+      const radius = point % 2 === 0 ? 15 : 9;
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius;
+      if (point === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    }
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.strokeStyle = "rgba(255, 255, 255, 0.8)";
+    context.beginPath();
+    context.moveTo(-6, 0);
+    context.lineTo(6, 0);
+    context.moveTo(0, -6);
+    context.lineTo(0, 6);
+    context.stroke();
+  } else if (collectible.type === "health") {
+    context.beginPath();
+    context.moveTo(0, 12);
+    context.bezierCurveTo(-3, 8, -13, 2, -13, -5);
+    context.bezierCurveTo(-13, -13, -3, -14, 0, -7);
+    context.bezierCurveTo(3, -14, 13, -13, 13, -5);
+    context.bezierCurveTo(13, 2, 3, 8, 0, 12);
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.strokeStyle = "#fff4d6";
+    context.lineWidth = 2.5;
+    context.beginPath();
+    context.moveTo(-5, -1);
+    context.lineTo(5, -1);
+    context.moveTo(0, -6);
+    context.lineTo(0, 4);
+    context.stroke();
+  } else if (collectible.type === "boost") {
+    context.beginPath();
+    context.moveTo(2, -14);
+    context.lineTo(-9, 1);
+    context.lineTo(-2, 1);
+    context.lineTo(-5, 14);
+    context.lineTo(9, -3);
+    context.lineTo(2, -3);
+    context.closePath();
+    context.fill();
+    context.stroke();
+  } else if (collectible.type === "shield") {
+    context.beginPath();
+    context.moveTo(0, -14);
+    context.lineTo(12, -9);
+    context.lineTo(10, 4);
+    context.quadraticCurveTo(7, 11, 0, 15);
+    context.quadraticCurveTo(-7, 11, -10, 4);
+    context.lineTo(-12, -9);
     context.closePath();
     context.fill();
     context.stroke();
@@ -1796,16 +1872,60 @@ function getEnemySpawnInterval() {
 }
 
 function createCollectible(type, x, y) {
-  const size = type === "star" ? 26 : 22;
+  const config = COLLECTIBLE_CONFIGS[type];
   return {
     type,
     x,
     y,
-    width: size,
-    height: type === "bonus" ? 25 : size,
-    value: COLLECTIBLE_CONFIGS[type].value,
+    width: config.width,
+    height: config.height,
+    value: config.value,
     phase: Math.random() * Math.PI * 2,
   };
+}
+
+function getRandomCollectibleType() {
+  if (currentLevel < 3) {
+    return COLLECTIBLE_TYPES[Math.floor(Math.random() * COLLECTIBLE_TYPES.length)];
+  }
+  const rarityRoll = Math.random();
+  if (rarityRoll < 0.07) return "rareCoin";
+  if (rarityRoll < 0.11) return "relic";
+  if (rarityRoll < 0.19) return "health";
+  if (rarityRoll < 0.27) return "boost";
+  if (rarityRoll < 0.35) return "shield";
+  return COLLECTIBLE_TYPES[Math.floor(Math.random() * COLLECTIBLE_TYPES.length)];
+}
+
+function findCollectibleSpawnPoint(collectible) {
+  const margin = 32;
+  for (let attempt = 0; attempt < 16; attempt += 1) {
+    const x = margin + Math.random() * (width - margin * 2);
+    const y = margin + Math.random() * (height - margin * 2);
+    if (currentLevel >= 3) {
+      const bounds = {
+        left: x - collectible.width / 2,
+        right: x + collectible.width / 2,
+        top: y - collectible.height / 2,
+        bottom: y + collectible.height / 2,
+      };
+      const overlapsStaticHazard = LEVEL_THREE_OBSTACLES.some((obstacle) =>
+        circleOverlapsRectangle(
+          { x: obstacle.x, y: obstacle.y, radius: obstacle.radius + 5 },
+          bounds,
+        ),
+      );
+      if (
+        levelThreeHazardOverlapsPlayer(bounds) ||
+        overlapsStaticHazard ||
+        enemies.some((enemy) => enemyOverlapsPlayer(enemy, bounds))
+      ) {
+        continue;
+      }
+    }
+    return { x, y };
+  }
+  return null;
 }
 
 function createCollectibleFormation() {
