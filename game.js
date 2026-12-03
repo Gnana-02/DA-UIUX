@@ -44,7 +44,19 @@ const PLAYER_HITBOX_HEIGHT = 76;
 const PLAYER_HITBOX_OFFSET_Y = -2;
 const PLAYER_MAX_HEALTH = 3;
 const DAMAGE_COOLDOWN = 1.25;
+const LEVEL_THREE_JUMP_GRAVITY = 1500;
+const LEVEL_THREE_JUMP_DODGE_HEIGHT = 28;
+const LEVEL_THREE_MAX_JUMP_HEIGHT = 150;
+const LEVEL_THREE_BOOST_DURATION = 2.4;
+const LEVEL_THREE_BOOST_COOLDOWN = 8;
+const LEVEL_THREE_SHIELD_DURATION = 2.5;
+const LEVEL_THREE_SHIELD_COOLDOWN = 10;
 const LEVEL_SCORE_STEP = 250;
+const LEVEL_THREE_OBSTACLES = [
+  { x: 255, y: 222, radius: 21, phase: 0.4 },
+  { x: 486, y: 296, radius: 24, phase: 2.1 },
+  { x: 390, y: 368, radius: 19, phase: 4.3 },
+];
 const OBJECTIVE_SURVIVAL_SECONDS = 30;
 const OBJECTIVE_SCORE = 500;
 const OBJECTIVE_COLLECTIBLES = 3;
@@ -67,6 +79,25 @@ const ENEMY_VARIANTS = [
   { body: "#e96b91", light: "#ffd1df", glow: "rgba(255, 91, 143, 0.72)", cockpit: "#29233f" },
   { body: "#43c9cf", light: "#bafff4", glow: "rgba(63, 225, 219, 0.68)", cockpit: "#173849" },
   { body: "#9275e8", light: "#e0d2ff", glow: "rgba(163, 123, 255, 0.7)", cockpit: "#282447" },
+];
+const LEVEL_THREE_ENEMY_BEHAVIORS = [
+  { detectionRange: 230, patrolSpeed: 92, chaseSpeed: 150, patrolFrequency: 0.9 },
+  {
+    detectionRange: 260,
+    patrolSpeed: 84,
+    attackSpeed: 195,
+    patrolFrequency: 1.1,
+    attackDuration: 0.72,
+    attackCooldown: 2.1,
+  },
+  {
+    detectionRange: 310,
+    patrolSpeed: 108,
+    attackSpeed: 265,
+    patrolFrequency: 0.85,
+    attackDuration: 0.5,
+    attackCooldown: 2.7,
+  },
 ];
 const keys = new Set();
 const keyboardKeys = new Set();
@@ -95,6 +126,13 @@ const player = {
   y: height - 55,
   speed: 370,
   animationState: "idle",
+  jumpHeight: 0,
+  jumpVelocity: 0,
+  jumpsUsed: 0,
+  boostTime: 0,
+  boostCooldown: 0,
+  shieldTime: 0,
+  shieldCooldown: 0,
 };
 const playerAnimations = {
   idle: [createPlayerSprite()],
@@ -305,93 +343,111 @@ function drawBackground() {
 
 function drawLevelThreeBackground(context) {
   const sky = context.createLinearGradient(0, 0, 0, height);
-  sky.addColorStop(0, "#07172b");
-  sky.addColorStop(0.52, "#123847");
-  sky.addColorStop(1, "#1a3540");
+  sky.addColorStop(0, "#170f25");
+  sky.addColorStop(0.48, "#492735");
+  sky.addColorStop(1, "#211922");
   context.fillStyle = sky;
   context.fillRect(0, 0, width, height);
 
   const horizonGlow = context.createRadialGradient(400, 340, 12, 400, 340, 430);
-  horizonGlow.addColorStop(0, "rgba(91, 231, 195, 0.2)");
-  horizonGlow.addColorStop(1, "rgba(91, 231, 195, 0)");
+  horizonGlow.addColorStop(0, "rgba(255, 119, 72, 0.24)");
+  horizonGlow.addColorStop(1, "rgba(255, 119, 72, 0)");
   context.fillStyle = horizonGlow;
   context.fillRect(0, 70, width, 390);
 
   context.save();
-  context.globalAlpha = 0.22;
-  context.fillStyle = "#56d9c2";
+  context.globalAlpha = 0.18;
+  context.fillStyle = "#f07859";
   context.beginPath();
   context.moveTo(0, 143);
-  context.bezierCurveTo(170, 96, 238, 173, 395, 132);
-  context.bezierCurveTo(558, 89, 675, 105, 800, 67);
-  context.lineTo(800, 106);
-  context.bezierCurveTo(658, 145, 552, 128, 397, 172);
-  context.bezierCurveTo(228, 219, 152, 144, 0, 186);
+  context.bezierCurveTo(170, 119, 238, 164, 395, 140);
+  context.bezierCurveTo(558, 115, 675, 134, 800, 82);
+  context.lineTo(800, 111);
+  context.bezierCurveTo(658, 161, 552, 143, 397, 176);
+  context.bezierCurveTo(228, 209, 152, 160, 0, 186);
   context.closePath();
   context.fill();
   context.restore();
 
   context.save();
-  context.strokeStyle = "rgba(128, 239, 211, 0.35)";
-  context.lineWidth = 3;
+  context.shadowColor = "#ff7548";
+  context.shadowBlur = 34;
+  const sun = context.createRadialGradient(638, 91, 3, 650, 104, 45);
+  sun.addColorStop(0, "#fff0bc");
+  sun.addColorStop(0.34, "#ffb15e");
+  sun.addColorStop(1, "#cc4f4b");
+  context.fillStyle = sun;
   context.beginPath();
-  context.ellipse(652, 104, 67, 19, -0.22, 0, Math.PI * 2);
-  context.stroke();
-  context.shadowColor = "#79e7d0";
-  context.shadowBlur = 26;
-  const planet = context.createRadialGradient(638, 91, 4, 650, 104, 43);
-  planet.addColorStop(0, "#e1ffe8");
-  planet.addColorStop(0.28, "#9ce5c9");
-  planet.addColorStop(1, "#3d8f9b");
-  context.fillStyle = planet;
-  context.beginPath();
-  context.arc(650, 104, 33, 0, Math.PI * 2);
+  context.arc(650, 104, 35, 0, Math.PI * 2);
   context.fill();
   context.restore();
 
   stars.forEach((star) => {
     context.globalAlpha = star.alpha;
-    context.fillStyle = "#d5fff0";
+    context.fillStyle = "#ffd7a0";
     context.beginPath();
     context.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
     context.fill();
   });
   context.globalAlpha = 1;
 
-  context.fillStyle = "#102936";
+  context.fillStyle = "#271724";
   context.beginPath();
   context.moveTo(0, 336);
-  context.lineTo(72, 282);
-  context.lineTo(146, 320);
-  context.lineTo(231, 258);
-  context.lineTo(320, 318);
-  context.lineTo(407, 270);
-  context.lineTo(501, 322);
-  context.lineTo(603, 250);
-  context.lineTo(696, 312);
-  context.lineTo(766, 274);
-  context.lineTo(800, 295);
+  context.lineTo(72, 310);
+  context.lineTo(146, 324);
+  context.lineTo(231, 277);
+  context.lineTo(320, 319);
+  context.lineTo(407, 291);
+  context.lineTo(501, 326);
+  context.lineTo(603, 263);
+  context.lineTo(696, 315);
+  context.lineTo(766, 288);
+  context.lineTo(800, 303);
   context.lineTo(800, 408);
   context.lineTo(0, 408);
   context.closePath();
   context.fill();
 
-  context.fillStyle = "#153744";
+  context.fillStyle = "#351e2a";
   context.beginPath();
   context.moveTo(0, 363);
-  context.lineTo(83, 329);
-  context.lineTo(171, 356);
-  context.lineTo(263, 307);
-  context.lineTo(350, 359);
-  context.lineTo(448, 319);
-  context.lineTo(547, 365);
-  context.lineTo(645, 313);
-  context.lineTo(735, 357);
-  context.lineTo(800, 329);
+  context.lineTo(83, 339);
+  context.lineTo(171, 357);
+  context.lineTo(263, 321);
+  context.lineTo(350, 363);
+  context.lineTo(448, 331);
+  context.lineTo(547, 367);
+  context.lineTo(645, 323);
+  context.lineTo(735, 361);
+  context.lineTo(800, 338);
   context.lineTo(800, 416);
   context.lineTo(0, 416);
   context.closePath();
   context.fill();
+
+  const stalactites = [
+    [42, 63, 24], [132, 82, 31], [246, 59, 20], [355, 93, 34],
+    [470, 68, 26], [565, 84, 37], [738, 58, 25], [789, 92, 32],
+  ];
+  context.fillStyle = "#1c1422";
+  stalactites.forEach(([x, y, tip]) => {
+    context.beginPath();
+    context.moveTo(x - 18, 0);
+    context.lineTo(x + 16, 0);
+    context.lineTo(x + 8, y * 0.55);
+    context.lineTo(x + 2, y);
+    context.lineTo(x - 5, tip);
+    context.lineTo(x - 10, y * 0.62);
+    context.closePath();
+    context.fill();
+    context.strokeStyle = "rgba(255, 132, 77, 0.28)";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.moveTo(x - 5, tip);
+    context.lineTo(x - 3, y * 0.72);
+    context.stroke();
+  });
 
   const drawCrystal = (x, baseY, crystalHeight, color) => {
     context.save();
@@ -406,11 +462,11 @@ function drawLevelThreeBackground(context) {
     context.lineTo(x - 9, baseY - crystalHeight * 0.62);
     context.closePath();
     context.fill();
-    context.strokeStyle = "rgba(203, 255, 242, 0.68)";
+    context.strokeStyle = "rgba(255, 189, 121, 0.68)";
     context.lineWidth = 1;
     context.stroke();
     context.shadowBlur = 0;
-    context.fillStyle = "rgba(225, 255, 239, 0.46)";
+    context.fillStyle = "rgba(255, 197, 125, 0.48)";
     context.beginPath();
     context.moveTo(x, baseY - crystalHeight);
     context.lineTo(x + 1, baseY - crystalHeight * 0.18);
@@ -420,21 +476,21 @@ function drawLevelThreeBackground(context) {
     context.restore();
   };
   [
-    [35, 389, 82, "#397c88"],
-    [76, 388, 52, "#56b9a2"],
-    [736, 384, 95, "#397c88"],
-    [777, 391, 58, "#56b9a2"],
-    [194, 395, 32, "#347b78"],
-    [613, 395, 40, "#347b78"],
+    [35, 389, 82, "#a6483c"],
+    [76, 388, 52, "#f07848"],
+    [736, 384, 95, "#a6483c"],
+    [777, 391, 58, "#f07848"],
+    [194, 395, 32, "#793c3b"],
+    [613, 395, 40, "#793c3b"],
   ].forEach(([x, baseY, crystalHeight, color]) => drawCrystal(x, baseY, crystalHeight, color));
 
   const drawPlatform = (x, y, platformWidth, platformHeight) => {
     context.save();
-    context.shadowColor = "rgba(73, 226, 198, 0.58)";
+    context.shadowColor = "rgba(255, 104, 62, 0.62)";
     context.shadowBlur = 12;
     const stone = context.createLinearGradient(x, y, x, y + platformHeight);
-    stone.addColorStop(0, "#547c7c");
-    stone.addColorStop(1, "#213f4b");
+    stone.addColorStop(0, "#56343b");
+    stone.addColorStop(1, "#241923");
     context.fillStyle = stone;
     context.beginPath();
     context.moveTo(x, y + 5);
@@ -447,17 +503,17 @@ function drawLevelThreeBackground(context) {
     context.closePath();
     context.fill();
     context.shadowBlur = 0;
-    context.strokeStyle = "#8cebd0";
+    context.strokeStyle = "#ff9b60";
     context.lineWidth = 2;
     context.beginPath();
     context.moveTo(x + 7, y + 3);
     context.lineTo(x + platformWidth - 8, y + 3);
     context.stroke();
-    context.fillStyle = "rgba(148, 255, 222, 0.54)";
+    context.fillStyle = "rgba(255, 196, 126, 0.76)";
     for (let studX = x + 17; studX < x + platformWidth - 12; studX += 27) {
       context.fillRect(studX, y + 8, 3, 2);
     }
-    context.strokeStyle = "rgba(125, 211, 190, 0.26)";
+    context.strokeStyle = "rgba(255, 146, 95, 0.3)";
     context.lineWidth = 1;
     context.beginPath();
     context.moveTo(x + platformWidth * 0.32, y + 10);
@@ -470,11 +526,12 @@ function drawLevelThreeBackground(context) {
   drawPlatform(55, 267, 137, 25);
   drawPlatform(540, 226, 174, 27);
   drawPlatform(298, 333, 154, 23);
+  drawPlatform(315, 184, 132, 21);
 
   const terrain = context.createLinearGradient(0, 377, 0, height);
-  terrain.addColorStop(0, "#355b57");
-  terrain.addColorStop(0.22, "#1d4648");
-  terrain.addColorStop(1, "#0b202f");
+  terrain.addColorStop(0, "#532c32");
+  terrain.addColorStop(0.22, "#321e2a");
+  terrain.addColorStop(1, "#17141f");
   context.fillStyle = terrain;
   context.beginPath();
   context.moveTo(0, 390);
@@ -494,9 +551,9 @@ function drawLevelThreeBackground(context) {
   context.fill();
 
   context.save();
-  context.strokeStyle = "rgba(131, 244, 202, 0.7)";
-  context.shadowColor = "#58e4bd";
-  context.shadowBlur = 10;
+  context.strokeStyle = "rgba(255, 134, 75, 0.76)";
+  context.shadowColor = "#ff613f";
+  context.shadowBlur = 12;
   context.lineWidth = 2;
   context.beginPath();
   context.moveTo(0, 390);
@@ -515,8 +572,10 @@ function drawLevelThreeBackground(context) {
 
   context.save();
   context.lineCap = "round";
-  context.strokeStyle = "rgba(38, 163, 145, 0.66)";
-  context.lineWidth = 8;
+  context.strokeStyle = "rgba(255, 87, 47, 0.76)";
+  context.shadowColor = "#ff633f";
+  context.shadowBlur = 12;
+  context.lineWidth = 9;
   context.beginPath();
   context.moveTo(126, 500);
   context.bezierCurveTo(176, 464, 152, 441, 225, 407);
@@ -525,14 +584,15 @@ function drawLevelThreeBackground(context) {
   context.moveTo(708, 500);
   context.bezierCurveTo(673, 462, 715, 432, 685, 397);
   context.stroke();
-  context.strokeStyle = "rgba(154, 255, 213, 0.76)";
+  context.strokeStyle = "rgba(255, 210, 132, 0.92)";
+  context.shadowBlur = 4;
   context.lineWidth = 2;
   context.stroke();
   context.restore();
 
   context.save();
-  context.strokeStyle = "rgba(10, 28, 38, 0.72)";
-  context.lineWidth = 4;
+  context.strokeStyle = "rgba(13, 12, 20, 0.86)";
+  context.lineWidth = 5;
   [[226, 432, 198, 459], [400, 418, 372, 448], [600, 427, 628, 455]].forEach(
     ([startX, startY, endX, endY]) => {
       context.beginPath();
@@ -545,9 +605,24 @@ function drawLevelThreeBackground(context) {
   context.restore();
 
   context.save();
-  context.shadowColor = "#83f2ca";
+  context.strokeStyle = "rgba(255, 111, 63, 0.72)";
+  context.lineWidth = 3;
+  context.shadowColor = "#ff633f";
+  context.shadowBlur = 10;
+  [[123, 387, 123, 421], [516, 390, 516, 431], [687, 390, 687, 424]].forEach(
+    ([startX, startY, endX, endY]) => {
+      context.beginPath();
+      context.moveTo(startX, startY);
+      context.lineTo(endX, endY);
+      context.stroke();
+    },
+  );
+  context.restore();
+
+  context.save();
+  context.shadowColor = "#ff9b5b";
   context.shadowBlur = 9;
-  context.fillStyle = "#9cffe0";
+  context.fillStyle = "#ffd28a";
   [[42, 390], [216, 394], [587, 386], [755, 391]].forEach(([x, y]) => {
     context.beginPath();
     context.ellipse(x, y, 3, 2, 0, 0, Math.PI * 2);
@@ -556,14 +631,14 @@ function drawLevelThreeBackground(context) {
   context.restore();
 
   context.save();
-  context.fillStyle = "rgba(7, 21, 33, 0.68)";
+  context.fillStyle = "rgba(24, 14, 24, 0.78)";
   context.fillRect(19, 17, 154, 25);
-  context.strokeStyle = "rgba(125, 235, 201, 0.42)";
+  context.strokeStyle = "rgba(255, 151, 92, 0.52)";
   context.strokeRect(19.5, 17.5, 153, 24);
-  context.fillStyle = "#a9f4d8";
+  context.fillStyle = "#ffd09a";
   context.font = "500 10px monospace";
   context.letterSpacing = "1px";
-  context.fillText("SECTOR 03  /  CRYSTAL WILDS", 28, 33);
+  context.fillText("SECTOR 03  /  EMBERFALL", 28, 33);
   context.restore();
 }
 
@@ -726,21 +801,79 @@ function createPlayerSprite(stride = 0) {
 }
 
 function drawPlayer() {
-  if (invulnerabilityTime > 0 && Math.floor(animationTime * 12) % 2 === 0) return;
   const frames = playerAnimations[player.animationState];
-  const framesPerSecond = player.animationState === "running" ? 14 : 9;
+  const framesPerSecond = player.boostTime > 0 ? 17 : player.animationState === "running" ? 14 : 9;
   const frameIndex = Math.floor(animationTime * framesPerSecond) % frames.length;
   const bob = getPlayerBob();
+  const spriteY = player.y - player.jumpHeight + bob;
+  const jumpRatio = Math.min(player.jumpHeight / LEVEL_THREE_MAX_JUMP_HEIGHT, 1);
+
+  if (player.shieldTime > 0) {
+    const shieldPulse = 1 + Math.sin(animationTime * 8) * 0.025;
+    context.save();
+    context.translate(player.x, spriteY);
+    context.scale(shieldPulse, shieldPulse);
+    context.shadowColor = "#79f3ed";
+    context.shadowBlur = 18;
+    context.strokeStyle = "rgba(130, 245, 237, 0.82)";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.ellipse(0, 0, PLAYER_WIDTH * 0.68, PLAYER_HEIGHT * 0.61, 0, 0, Math.PI * 2);
+    context.stroke();
+    context.strokeStyle = "rgba(177, 255, 242, 0.38)";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.ellipse(0, 0, PLAYER_WIDTH * 0.75, PLAYER_HEIGHT * 0.68, 0, 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
+  }
+
+  if (invulnerabilityTime > 0 && Math.floor(animationTime * 12) % 2 === 0) return;
+
   context.save();
   context.fillStyle = "rgba(5, 9, 24, 0.38)";
+  context.globalAlpha = 1 - jumpRatio * 0.58;
   context.beginPath();
-  context.ellipse(player.x, player.y + PLAYER_HEIGHT / 2 - 3, PLAYER_WIDTH * 0.38, 4, 0, 0, Math.PI * 2);
+  context.ellipse(
+    player.x,
+    player.y + PLAYER_HEIGHT / 2 - 3,
+    PLAYER_WIDTH * (0.38 - jumpRatio * 0.1),
+    4 - jumpRatio,
+    0,
+    0,
+    Math.PI * 2,
+  );
   context.fill();
+  context.globalAlpha = 1;
+
+  if (player.boostTime > 0) {
+    const flameLength = 14 + Math.sin(animationTime * 24) * 5;
+    context.save();
+    context.translate(player.x, spriteY + PLAYER_HEIGHT / 2 - 5);
+    context.shadowColor = "#79ecff";
+    context.shadowBlur = 12;
+    const flame = context.createLinearGradient(0, 0, 0, flameLength);
+    flame.addColorStop(0, "rgba(170, 252, 255, 0.9)");
+    flame.addColorStop(1, "rgba(77, 168, 255, 0)");
+    context.fillStyle = flame;
+    context.beginPath();
+    context.moveTo(-7, 0);
+    context.quadraticCurveTo(-3, flameLength * 0.62, 0, flameLength);
+    context.quadraticCurveTo(3, flameLength * 0.62, 7, 0);
+    context.closePath();
+    context.fill();
+    context.restore();
+  }
+
+  context.translate(player.x, spriteY);
+  if (player.jumpHeight > 0) {
+    context.rotate(Math.sin(animationTime * 11) * 0.045 * jumpRatio);
+  }
   context.drawImage(
     frames[frameIndex],
-    player.x - PLAYER_WIDTH / 2,
-    player.y - PLAYER_HEIGHT / 2 + bob,
-    PLAYER_WIDTH,
+    -PLAYER_WIDTH / 2,
+    -PLAYER_HEIGHT / 2,
+PLAYER_WIDTH,
     PLAYER_HEIGHT,
   );
   context.restore();
@@ -763,23 +896,38 @@ function getPlayerBounds() {
   };
 }
 
-function getEnemyBounds(enemy) {
-  const hitboxWidth = enemy.width * 0.76;
-  const hitboxHeight = enemy.height * 0.76;
-  return {
-    left: enemy.x - hitboxWidth / 2,
-    right: enemy.x + hitboxWidth / 2,
-    top: enemy.y - hitboxHeight / 2,
-    bottom: enemy.y + hitboxHeight / 2,
-  };
-}
-
 function circleOverlapsRectangle(circle, rectangle) {
   const closestX = Math.max(rectangle.left, Math.min(circle.x, rectangle.right));
   const closestY = Math.max(rectangle.top, Math.min(circle.y, rectangle.bottom));
   const distanceX = circle.x - closestX;
   const distanceY = circle.y - closestY;
   return distanceX * distanceX + distanceY * distanceY < circle.radius * circle.radius;
+}
+
+function ellipseOverlapsRectangle(ellipse, rectangle) {
+  const closestX = Math.max(rectangle.left, Math.min(ellipse.x, rectangle.right));
+  const closestY = Math.max(rectangle.top, Math.min(ellipse.y, rectangle.bottom));
+  const normalizedX = (closestX - ellipse.x) / ellipse.radiusX;
+  const normalizedY = (closestY - ellipse.y) / ellipse.radiusY;
+  return normalizedX * normalizedX + normalizedY * normalizedY < 1;
+}
+
+function enemyOverlapsPlayer(enemy, playerBounds) {
+  if (enemy.type === 1) {
+    return ellipseOverlapsRectangle(
+      {
+        x: enemy.x,
+        y: enemy.y,
+        radiusX: enemy.width * 0.42,
+        radiusY: enemy.height * 0.3,
+      },
+      playerBounds,
+    );
+  }
+  return circleOverlapsRectangle(
+    { x: enemy.x, y: enemy.y, radius: enemy.width * (enemy.type === 0 ? 0.38 : 0.36) },
+    playerBounds,
+  );
 }
 
 function rectanglesOverlap(first, second) {
@@ -821,6 +969,17 @@ function drawEnemy(enemy) {
   context.rotate(Math.sin(animationTime * 2.4 + enemy.phase) * 0.06);
   const pulse = 0.96 + Math.sin(animationTime * 6 + enemy.phase) * 0.04;
   context.scale(pulse, 1 / pulse);
+  if (enemy.mode !== "patrolling") {
+    context.save();
+    context.shadowColor = "rgba(255, 157, 164, 0.78)";
+    context.shadowBlur = 12;
+    context.strokeStyle = "rgba(255, 196, 176, 0.78)";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.ellipse(0, 0, enemy.width * 0.62, enemy.height * 0.68, 0, 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
+  }
   context.drawImage(
     enemySprites[enemy.type],
     -enemy.width / 2,
@@ -833,11 +992,97 @@ function drawEnemy(enemy) {
 
 function drawScene() {
   context.drawImage(backgroundCanvas, 0, 0);
+  if (currentLevel >= 3) {
+    for (const obstacle of LEVEL_THREE_OBSTACLES) drawLevelThreeObstacle(obstacle);
+  }
   for (const asteroid of asteroids) drawAsteroid(asteroid);
   for (const enemy of enemies) drawEnemy(enemy);
   for (const collectible of collectibles) drawCollectible(collectible);
   drawEffects();
+  if (currentLevel >= 3) drawLevelThreeAbilityHud();
   drawPlayer();
+}
+
+function getAbilityTimerLabel(activeTime, cooldown) {
+  if (activeTime > 0) return `ON ${activeTime.toFixed(1)}s`;
+  if (cooldown > 0) return `${cooldown.toFixed(1)}s`;
+  return "READY";
+}
+
+function drawLevelThreeAbilityHud() {
+  const x = 18;
+  const y = height - 56;
+  context.save();
+  context.fillStyle = "rgba(7, 21, 33, 0.78)";
+  context.fillRect(x, y, 300, 42);
+  context.strokeStyle = "rgba(125, 235, 201, 0.48)";
+  context.strokeRect(x + 0.5, y + 0.5, 299, 41);
+  context.fillStyle = "#b8f5dd";
+  context.font = "9px monospace";
+  context.fillText("SPACE  JUMP       E  BOOST       Q  SHIELD", x + 10, y + 15);
+  context.fillStyle = "#d9e8e4";
+  context.font = "8px monospace";
+  context.fillText(`JUMP ${2 - player.jumpsUsed}/2`, x + 10, y + 33);
+  context.fillText(
+    `BOOST ${getAbilityTimerLabel(player.boostTime, player.boostCooldown)}`,
+    x + 105,
+    y + 33,
+  );
+  context.fillText(
+    `SHIELD ${getAbilityTimerLabel(player.shieldTime, player.shieldCooldown)}`,
+    x + 202,
+    y + 33,
+  );
+  context.restore();
+}
+
+function drawLevelThreeObstacle(obstacle) {
+  const pulse = 0.96 + Math.sin(animationTime * 4 + obstacle.phase) * 0.04;
+  context.save();
+  context.translate(obstacle.x, obstacle.y);
+  context.scale(pulse, pulse);
+  context.shadowColor = "rgba(255, 116, 159, 0.82)";
+  context.shadowBlur = 14;
+  context.strokeStyle = "rgba(255, 170, 174, 0.7)";
+  context.lineWidth = 2;
+  context.setLineDash([4, 5]);
+  context.beginPath();
+  context.arc(0, 0, obstacle.radius + 7, animationTime * 0.35, Math.PI * 2 + animationTime * 0.35);
+  context.stroke();
+  context.setLineDash([]);
+
+  const spikeCount = 8;
+  for (let index = 0; index < spikeCount; index += 1) {
+    const angle = (index / spikeCount) * Math.PI * 2;
+    context.save();
+    context.rotate(angle);
+    context.fillStyle = "#9c547e";
+    context.strokeStyle = "#ffc0ad";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.moveTo(obstacle.radius * 0.62, -5);
+    context.lineTo(obstacle.radius + 7, 0);
+    context.lineTo(obstacle.radius * 0.62, 5);
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.restore();
+  }
+
+  const core = context.createRadialGradient(-4, -5, 2, 0, 0, obstacle.radius);
+  core.addColorStop(0, "#ffe9c2");
+  core.addColorStop(0.32, "#ff9f9e");
+  core.addColorStop(1, "#9d477f");
+  context.fillStyle = core;
+  context.beginPath();
+  context.arc(0, 0, obstacle.radius * 0.68, 0, Math.PI * 2);
+  context.fill();
+  context.shadowBlur = 0;
+  context.fillStyle = "rgba(255, 238, 216, 0.84)";
+  context.beginPath();
+  context.arc(-3, -4, 3, 0, Math.PI * 2);
+  context.fill();
+  context.restore();
 }
 
 function spawnParticles(x, y, color, count, speed) {
@@ -1131,6 +1376,8 @@ function createAsteroid() {
 function createEnemy(type, x, y) {
   const horizontalDirection = Math.random() < 0.5 ? -1 : 1;
   const verticalDirection = Math.random() < 0.5 ? -1 : 1;
+  const patrolRadiusX = type === 1 ? 66 : type === 2 ? 104 : 92;
+  const patrolRadiusY = type === 1 ? 48 : type === 2 ? 34 : 38;
   return {
     type,
     x,
@@ -1140,6 +1387,16 @@ function createEnemy(type, x, y) {
     velocityX: horizontalDirection * (45 + Math.random() * 55),
     velocityY: verticalDirection * (35 + Math.random() * 45),
     phase: Math.random() * Math.PI * 2,
+    patrolCenterX: x,
+    patrolCenterY: y,
+    patrolRadiusX,
+    patrolRadiusY,
+    patrolPhase: Math.random() * Math.PI * 2,
+    attackCooldown: Math.random() * 0.8,
+    attackRemaining: 0,
+    targetX: x,
+    targetY: y,
+    mode: "patrolling",
   };
 }
 
@@ -1185,6 +1442,11 @@ function createCollectibleFormation() {
 
 function updateEnemyPositions(delta) {
   const speedMultiplier = getEnemySpeedMultiplier();
+  if (currentLevel >= 3) {
+    for (const enemy of enemies) updateLevelThreeEnemy(enemy, delta, speedMultiplier);
+    return;
+  }
+
   for (const enemy of enemies) {
     enemy.x += enemy.velocityX * speedMultiplier * delta;
     enemy.y += enemy.velocityY * speedMultiplier * delta;
@@ -1201,6 +1463,74 @@ function updateEnemyPositions(delta) {
       enemy.velocityY *= -1;
     }
   }
+}
+
+function moveEnemyToward(enemy, targetX, targetY, maxDistance) {
+  const distanceX = targetX - enemy.x;
+  const distanceY = targetY - enemy.y;
+  const distance = Math.hypot(distanceX, distanceY);
+  if (distance <= maxDistance) {
+    enemy.x = targetX;
+    enemy.y = targetY;
+    return true;
+  }
+  if (distance > 0) {
+    enemy.x += (distanceX / distance) * maxDistance;
+    enemy.y += (distanceY / distance) * maxDistance;
+  }
+  return false;
+}
+
+function updateLevelThreeEnemy(enemy, delta, speedMultiplier) {
+  const behavior = LEVEL_THREE_ENEMY_BEHAVIORS[enemy.type];
+  const distanceX = player.x - enemy.x;
+  const distanceY = player.y - enemy.y;
+  const detected = distanceX * distanceX + distanceY * distanceY <= behavior.detectionRange ** 2;
+  enemy.patrolPhase += delta * behavior.patrolFrequency * speedMultiplier;
+  enemy.attackCooldown = Math.max(0, enemy.attackCooldown - delta);
+
+  if (enemy.type === 0) {
+    enemy.mode = detected ? "hunting" : "patrolling";
+    const targetX = detected
+      ? player.x
+      : enemy.patrolCenterX + Math.sin(enemy.patrolPhase) * enemy.patrolRadiusX;
+    const targetY = detected
+      ? player.y
+      : enemy.patrolCenterY + Math.sin(enemy.patrolPhase * 1.7) * enemy.patrolRadiusY;
+    const speed = detected ? behavior.chaseSpeed : behavior.patrolSpeed;
+    moveEnemyToward(enemy, targetX, targetY, speed * speedMultiplier * delta);
+  } else {
+    if (enemy.attackRemaining <= 0 && detected && enemy.attackCooldown <= 0) {
+      enemy.targetX = player.x;
+      enemy.targetY = player.y;
+      enemy.attackRemaining = behavior.attackDuration;
+      enemy.attackCooldown = behavior.attackCooldown;
+    }
+
+    if (enemy.attackRemaining > 0) {
+      enemy.attackRemaining = Math.max(0, enemy.attackRemaining - delta);
+      enemy.mode = enemy.type === 1 ? "swooping" : "charging";
+      const arrived = moveEnemyToward(
+        enemy,
+        enemy.targetX,
+        enemy.targetY,
+        behavior.attackSpeed * speedMultiplier * delta,
+      );
+      if (arrived || enemy.attackRemaining === 0) {
+        enemy.attackRemaining = 0;
+        enemy.mode = "patrolling";
+      }
+    } else {
+      enemy.mode = "patrolling";
+      const targetX = enemy.patrolCenterX + Math.cos(enemy.patrolPhase) * enemy.patrolRadiusX;
+      const verticalPhase = enemy.type === 1 ? enemy.patrolPhase : enemy.patrolPhase * 2;
+      const targetY = enemy.patrolCenterY + Math.sin(verticalPhase) * enemy.patrolRadiusY;
+      moveEnemyToward(enemy, targetX, targetY, behavior.patrolSpeed * speedMultiplier * delta);
+    }
+  }
+
+  enemy.x = Math.max(enemy.width / 2, Math.min(width - enemy.width / 2, enemy.x));
+  enemy.y = Math.max(enemy.height / 2, Math.min(height - enemy.height / 2, enemy.y));
 }
 
 function renderScore() {
@@ -1340,8 +1670,80 @@ function togglePause() {
   }
 }
 
+function canUseLevelThreeAbilities() {
+  return gameState === "playing" && currentLevel >= 3;
+}
+
+function activateJump() {
+  if (!canUseLevelThreeAbilities() || player.jumpsUsed >= 2) return false;
+  player.jumpsUsed += 1;
+  player.jumpVelocity = player.jumpsUsed === 1 ? 520 : 460;
+  spawnParticles(player.x, player.y + PLAYER_HEIGHT / 2, "#8de8f5", 10, 100);
+  playSound("jump");
+  return true;
+}
+
+function activateSpeedBoost() {
+  if (
+    !canUseLevelThreeAbilities() ||
+    player.boostTime > 0 ||
+    player.boostCooldown > 0
+  ) {
+    return false;
+  }
+  player.boostTime = LEVEL_THREE_BOOST_DURATION;
+  player.boostCooldown = LEVEL_THREE_BOOST_COOLDOWN;
+  spawnParticles(player.x, player.y, "#83ecff", 14, 130);
+  return true;
+}
+
+function activateShield() {
+  if (
+    !canUseLevelThreeAbilities() ||
+    player.shieldTime > 0 ||
+    player.shieldCooldown > 0
+  ) {
+    return false;
+  }
+  player.shieldTime = LEVEL_THREE_SHIELD_DURATION;
+  player.shieldCooldown = LEVEL_THREE_SHIELD_COOLDOWN;
+  spawnShockwave(player.x, player.y, "rgba(130, 245, 237, 0.85)", 68, 0.38);
+  return true;
+}
+
+function updateLevelThreeAbilities(delta) {
+  if (currentLevel < 3) return;
+
+  player.boostTime = Math.max(0, player.boostTime - delta);
+  player.boostCooldown = Math.max(0, player.boostCooldown - delta);
+  player.shieldTime = Math.max(0, player.shieldTime - delta);
+  player.shieldCooldown = Math.max(0, player.shieldCooldown - delta);
+
+  if (player.jumpHeight > 0 || player.jumpVelocity > 0) {
+    player.jumpVelocity -= LEVEL_THREE_JUMP_GRAVITY * delta;
+    player.jumpHeight = Math.min(
+      LEVEL_THREE_MAX_JUMP_HEIGHT,
+      player.jumpHeight + player.jumpVelocity * delta,
+    );
+    if (player.jumpHeight === LEVEL_THREE_MAX_JUMP_HEIGHT && player.jumpVelocity > 0) {
+      player.jumpVelocity = 0;
+    }
+    if (player.jumpHeight <= 0) {
+      player.jumpHeight = 0;
+      player.jumpVelocity = 0;
+      player.jumpsUsed = 0;
+    }
+  }
+}
+
 function damagePlayer() {
   if (gameState !== "playing" || invulnerabilityTime > 0) return;
+  if (
+    currentLevel >= 3 &&
+    (player.shieldTime > 0 || player.jumpHeight > LEVEL_THREE_JUMP_DODGE_HEIGHT)
+  ) {
+    return;
+  }
   spawnParticles(player.x, player.y, "#ff91aa", 24, 220);
   spawnShockwave(player.x, player.y, "rgba(255, 133, 166, 0.9)", 96, 0.42);
   playCanvasEffect("is-hit");
@@ -1444,6 +1846,7 @@ function update(delta) {
   invulnerabilityTime = Math.max(0, invulnerabilityTime - delta);
   renderScore();
   renderTimer();
+  updateLevelThreeAbilities(delta);
 
   let directionX = 0;
   let directionY = 0;
@@ -1454,9 +1857,11 @@ function update(delta) {
 
   const movementLength = Math.hypot(directionX, directionY);
   const running = movementLength > 0 && keys.has("shift");
-  player.animationState = movementLength === 0 ? "idle" : running ? "running" : "walking";
+  const boosted = player.boostTime > 0;
+  player.animationState = movementLength === 0 ? "idle" : running || boosted ? "running" : "walking";
   if (movementLength > 0) {
-    const movement = (player.speed * (running ? 1.45 : 1) * delta) / movementLength;
+    const speedMultiplier = Math.min((running ? 1.45 : 1) * (boosted ? 1.65 : 1), 2.1);
+    const movement = (player.speed * speedMultiplier * delta) / movementLength;
     player.x += directionX * movement;
     player.y += directionY * movement;
   }
@@ -1504,10 +1909,21 @@ function update(delta) {
 
   const playerBounds = getPlayerBounds();
   for (const enemy of enemies) {
-    const enemyBounds = getEnemyBounds(enemy);
-    if (rectanglesOverlap(playerBounds, enemyBounds)) {
+    if (enemyOverlapsPlayer(enemy, playerBounds)) {
       damagePlayer();
       if (gameState !== "playing") return;
+    }
+  }
+
+  if (currentLevel >= 3) {
+    for (const obstacle of LEVEL_THREE_OBSTACLES) {
+      if (circleOverlapsRectangle(
+        { x: obstacle.x, y: obstacle.y, radius: obstacle.radius + 5 },
+        playerBounds,
+      )) {
+        damagePlayer();
+        if (gameState !== "playing") return;
+      }
     }
   }
 
@@ -1582,6 +1998,13 @@ function startGame() {
   rewardsCollected = 0;
   currentLevel = 1;
   drawBackground();
+  player.jumpHeight = 0;
+  player.jumpVelocity = 0;
+  player.jumpsUsed = 0;
+  player.boostTime = 0;
+  player.boostCooldown = 0;
+  player.shieldTime = 0;
+  player.shieldCooldown = 0;
   health = PLAYER_MAX_HEALTH;
   invulnerabilityTime = 0;
   spawnTimer = 0.65;
@@ -1675,17 +2098,30 @@ window.addEventListener("keydown", (event) => {
     if (!event.repeat) togglePause();
     return;
   }
+  if (key === " " && ["ready", "over", "won"].includes(gameState)) {
+    event.preventDefault();
+    if (!event.repeat && !wasPressed) startGame();
+    return;
+  }
+  if ([" ", "e", "q"].includes(key)) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    if (gameState !== "playing" || event.repeat || wasPressed) return;
+    keys.add(key);
+    keyboardKeys.add(key);
+    if (currentLevel >= 3) {
+      if (key === " ") activateJump();
+      else if (key === "e") activateSpeedBoost();
+      else activateShield();
+    }
+    return;
+  }
   if (["arrowleft", "arrowright", "arrowup", "arrowdown", "w", "a", "s", "d", "shift"].includes(key)) {
     event.preventDefault();
     if (gameState !== "paused") {
       keys.add(key);
       keyboardKeys.add(key);
-      if (!wasPressed && ["arrowup", "w"].includes(key) && gameState === "playing") playSound("jump");
     }
-  }
-  if (key === " " && ["ready", "over", "won"].includes(gameState)) {
-    event.preventDefault();
-    startGame();
   }
 });
 
