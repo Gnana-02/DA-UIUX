@@ -13,6 +13,13 @@ const height = canvas.height;
 const PLAYER_WIDTH = 68;
 const PLAYER_HEIGHT = 88;
 const MAX_ENEMIES = 5;
+const MAX_COLLECTIBLES = 7;
+const COLLECTIBLE_TYPES = ["coin", "star", "bonus"];
+const COLLECTIBLE_CONFIGS = {
+  coin: { value: 25, color: "#ffd166", glow: "rgba(255, 202, 92, 0.8)" },
+  star: { value: 50, color: "#8de8f5", glow: "rgba(99, 224, 245, 0.8)" },
+  bonus: { value: 100, color: "#d8a2ff", glow: "rgba(193, 124, 255, 0.85)" },
+};
 const ENEMY_VARIANTS = [
   { body: "#e96b91", light: "#ffd1df", glow: "rgba(255, 91, 143, 0.72)", cockpit: "#29233f" },
   { body: "#43c9cf", light: "#bafff4", glow: "rgba(63, 225, 219, 0.68)", cockpit: "#173849" },
@@ -58,11 +65,14 @@ const enemySprites = ENEMY_VARIANTS.map((_, index) => createEnemySprite(index));
 
 let asteroids = [];
 let enemies = [];
+let collectibles = [];
 let score = 0;
+let bonusScore = 0;
 let elapsed = 0;
 let animationTime = 0;
 let spawnTimer = 0;
 let enemySpawnTimer = 0;
+let collectibleSpawnTimer = 0;
 let lastFrame = performance.now();
 let gameState = "ready";
 
@@ -484,7 +494,74 @@ function drawScene() {
   drawBackground();
   asteroids.forEach(drawAsteroid);
   enemies.forEach(drawEnemy);
+  collectibles.forEach(drawCollectible);
   drawPlayer();
+}
+
+function drawCollectible(collectible) {
+  const config = COLLECTIBLE_CONFIGS[collectible.type];
+  const bob = Math.sin(animationTime * 3 + collectible.phase) * 3;
+  context.save();
+  context.translate(collectible.x, collectible.y + bob);
+  context.rotate(Math.sin(animationTime * 1.8 + collectible.phase) * 0.08);
+  context.shadowColor = config.glow;
+  context.shadowBlur = 14;
+  context.fillStyle = config.color;
+  context.strokeStyle = "#fff4d6";
+  context.lineWidth = 2;
+
+  if (collectible.type === "coin") {
+    const coin = context.createLinearGradient(-11, -11, 11, 11);
+    coin.addColorStop(0, "#fff2a8");
+    coin.addColorStop(0.5, config.color);
+    coin.addColorStop(1, "#e99b38");
+    context.fillStyle = coin;
+    context.beginPath();
+    context.arc(0, 0, 11, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.strokeStyle = "#fff4d6";
+    context.beginPath();
+    context.arc(0, 0, 6, 0, Math.PI * 2);
+    context.stroke();
+    context.fillRect(-1, -5, 2, 10);
+  } else if (collectible.type === "star") {
+    context.beginPath();
+    for (let point = 0; point < 10; point += 1) {
+      const angle = -Math.PI / 2 + (point * Math.PI) / 5;
+      const radius = point % 2 === 0 ? 13 : 6;
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius;
+      if (point === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    }
+    context.closePath();
+    context.fill();
+    context.stroke();
+  } else {
+    const gem = context.createLinearGradient(-12, -14, 12, 14);
+    gem.addColorStop(0, "#f5d6ff");
+    gem.addColorStop(0.5, config.color);
+    gem.addColorStop(1, "#8d5bd8");
+    context.fillStyle = gem;
+    context.beginPath();
+    context.moveTo(0, -14);
+    context.lineTo(11, -4);
+    context.lineTo(7, 11);
+    context.lineTo(-7, 11);
+    context.lineTo(-11, -4);
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.strokeStyle = "rgba(255, 255, 255, 0.7)";
+    context.beginPath();
+    context.moveTo(0, -12);
+    context.lineTo(0, 10);
+    context.moveTo(-9, -3);
+    context.lineTo(9, -3);
+    context.stroke();
+  }
+  context.restore();
 }
 
 function createEnemySprite(type) {
@@ -622,6 +699,26 @@ function createEnemyFormation() {
   ];
 }
 
+function createCollectible(type, x, y) {
+  return {
+    type,
+    x,
+    y,
+    width: 30,
+    height: 30,
+    value: COLLECTIBLE_CONFIGS[type].value,
+    phase: Math.random() * Math.PI * 2,
+  };
+}
+
+function createCollectibleFormation() {
+  return [
+    createCollectible("coin", width * 0.66, height * 0.68),
+    createCollectible("star", width * 0.8, height * 0.73),
+    createCollectible("bonus", width * 0.92, height * 0.62),
+  ];
+}
+
 function updateEnemyPositions(delta) {
   for (const enemy of enemies) {
     enemy.x += enemy.velocityX * delta;
@@ -643,7 +740,7 @@ function updateEnemyPositions(delta) {
 
 function update(delta) {
   elapsed += delta;
-  score = Math.floor(elapsed * 10);
+  score = Math.floor(elapsed * 10) + bonusScore;
   scoreElement.textContent = String(score).padStart(4, "0");
 
   let directionX = 0;
@@ -687,6 +784,22 @@ function update(delta) {
     enemySpawnTimer = Math.max(1.8, 3.1 - elapsed * 0.002) * (0.8 + Math.random() * 0.4);
   }
 
+  collectibleSpawnTimer -= delta;
+  if (collectibleSpawnTimer <= 0) {
+    if (collectibles.length < MAX_COLLECTIBLES) {
+      const type = COLLECTIBLE_TYPES[Math.floor(Math.random() * COLLECTIBLE_TYPES.length)];
+      const margin = 30;
+      collectibles.push(
+        createCollectible(
+          type,
+          margin + Math.random() * (width - margin * 2),
+          margin + Math.random() * (height - margin * 2),
+        ),
+      );
+    }
+    collectibleSpawnTimer = 2.4 + Math.random() * 1.2;
+  }
+
   const playerBounds = getPlayerBounds();
   for (const enemy of enemies) {
     const enemyBounds = {
@@ -700,6 +813,24 @@ function update(delta) {
       return;
     }
   }
+
+  const remainingCollectibles = [];
+  for (const collectible of collectibles) {
+    const collectibleBounds = {
+      left: collectible.x - collectible.width / 2,
+      right: collectible.x + collectible.width / 2,
+      top: collectible.y - collectible.height / 2,
+      bottom: collectible.y + collectible.height / 2,
+    };
+    if (rectanglesOverlap(playerBounds, collectibleBounds)) {
+      bonusScore += collectible.value;
+      score += collectible.value;
+    } else {
+      remainingCollectibles.push(collectible);
+    }
+  }
+  collectibles = remainingCollectibles;
+  scoreElement.textContent = String(score).padStart(4, "0");
 
   for (const asteroid of asteroids) {
     asteroid.y += asteroid.speed * delta;
@@ -733,10 +864,13 @@ function startGame() {
   elapsed = 0;
   spawnTimer = 0.65;
   enemySpawnTimer = 2.8;
+  collectibleSpawnTimer = 1.8;
   player.x = width / 2;
   player.y = height - 55;
   player.animationState = "idle";
+  collectibles = createCollectibleFormation();
   scoreElement.textContent = "0000";
+  bonusScore = 0;
   gameState = "playing";
   overlay.classList.add("is-hidden");
   lastFrame = performance.now();
@@ -789,5 +923,6 @@ enemies = [
   createEnemy(1, width * 0.79, 268),
   createEnemy(2, width * 0.91, 165),
 ];
+collectibles = createCollectibleFormation();
 drawScene();
 requestAnimationFrame(frame);
