@@ -19,6 +19,9 @@ const overlayTitle = document.querySelector("#overlay-title");
 const overlayCopy = document.querySelector("#overlay-copy");
 const playButton = document.querySelector("#play-button");
 const buttonLabel = document.querySelector("#button-label");
+const gameOverStats = document.querySelector("#game-over-stats");
+const finalScoreElement = document.querySelector("#final-score");
+const finalLevelElement = document.querySelector("#final-level");
 
 const width = canvas.width;
 const height = canvas.height;
@@ -1078,6 +1081,8 @@ function startGame() {
   setGameStatus("playing");
   gameState = "playing";
   syncGameControls();
+  overlay.classList.remove("is-game-over");
+  gameOverStats.hidden = true;
   overlay.classList.add("is-hidden");
   lastFrame = performance.now();
   startMusic();
@@ -1092,11 +1097,15 @@ function endGame() {
   keys.clear();
   player.animationState = "idle";
   invulnerabilityTime = 0;
+  finalScoreElement.textContent = String(score).padStart(4, "0");
+  finalLevelElement.textContent = String(currentLevel).padStart(2, "0");
+  gameOverStats.hidden = false;
+  overlay.classList.add("is-game-over");
   overlay.classList.remove("is-hidden");
-  overlayKicker.textContent = "FLIGHT COMPLETE";
-  overlayTitle.innerHTML = `You scored ${score}<br />points.`;
-  overlayCopy.textContent = "The asteroid field got you. Ready for another run?";
-  buttonLabel.textContent = "Play again";
+  overlayKicker.textContent = "RUN COMPLETE";
+  overlayTitle.textContent = "Game over";
+  overlayCopy.textContent = "Your hull is depleted. Ready for another flight?";
+  buttonLabel.textContent = "Restart run";
   drawScene();
 }
 

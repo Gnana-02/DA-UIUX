@@ -297,6 +297,16 @@ canvas {
   pointer-events: none;
 }
 
+.game-overlay.is-game-over {
+  align-items: center;
+  justify-items: center;
+  padding: clamp(16px, 4vw, 36px);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(116, 89, 216, 0.22), transparent 60%),
+    rgba(7, 9, 21, 0.84);
+  text-align: center;
+}
+
 .pause-banner {
   position: absolute;
   z-index: 2;
@@ -333,8 +343,22 @@ canvas {
   line-height: 1.5;
 }
 
+.is-game-over .overlay-content {
+  width: min(100%, 390px);
+  max-width: none;
+  padding: clamp(18px, 4vw, 30px);
+  border: 1px solid rgba(192, 201, 255, 0.2);
+  border-radius: 15px;
+  background: linear-gradient(145deg, rgba(28, 29, 57, 0.94), rgba(15, 17, 35, 0.96));
+  box-shadow: 0 18px 55px rgba(0, 0, 0, 0.42), inset 0 1px rgba(255, 255, 255, 0.06);
+}
+
 .overlay-kicker {
   color: #c4b5fd;
+}
+
+.is-game-over .overlay-kicker {
+  color: #ffb1c0;
 }
 
 .overlay-content h2 {
@@ -344,10 +368,49 @@ canvas {
   letter-spacing: -0.055em;
 }
 
+.is-game-over .overlay-content h2 {
+  margin: 8px 0;
+  font-size: clamp(1.8rem, 5vw, 2.6rem);
+}
+
 .overlay-content p {
   margin: 0 0 22px;
   color: #adb1c7;
   font-size: 0.9rem;
+}
+
+.game-over-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin: 18px 0;
+}
+
+.game-over-stats[hidden] {
+  display: none;
+}
+
+.game-over-stat {
+  display: grid;
+  gap: 7px;
+  padding: 12px 9px;
+  border: 1px solid rgba(192, 201, 255, 0.14);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.game-over-stat-label {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+}
+
+.game-over-stat-value {
+  color: #e4d9ff;
+  font-family: var(--mono);
+  font-size: clamp(1.05rem, 4vw, 1.35rem);
+  font-variant-numeric: tabular-nums;
 }
 
 .play-button {
@@ -503,8 +566,17 @@ canvas {
     padding: 18px;
   }
 
+  .game-overlay.is-game-over {
+    padding: 7px;
+  }
+
   .overlay-content {
     max-width: 255px;
+  }
+
+  .is-game-over .overlay-content {
+    width: min(100%, 340px);
+    padding: 10px 12px;
   }
 
   .overlay-content h2 {
@@ -512,9 +584,38 @@ canvas {
     font-size: clamp(1.3rem, 6vw, 1.75rem);
   }
 
+  .is-game-over .overlay-content h2 {
+    margin: 3px 0;
+    font-size: clamp(1.3rem, 6vw, 1.8rem);
+  }
+
   .overlay-content p {
     margin-bottom: 11px;
     font-size: 0.75rem;
+  }
+
+  .is-game-over .overlay-content p {
+    margin-bottom: 7px;
+    font-size: 0.68rem;
+  }
+
+  .game-over-stats {
+    gap: 6px;
+    margin: 7px 0;
+  }
+
+  .game-over-stat {
+    gap: 5px;
+    padding: 6px 5px;
+  }
+
+  .game-over-stat-label {
+    font-size: 0.49rem;
+  }
+
+  .is-game-over .play-button {
+    padding: 8px 11px;
+    font-size: 0.72rem;
   }
 
   .play-button {
@@ -527,6 +628,43 @@ canvas {
     flex-wrap: wrap;
     gap: 10px;
     font-size: 0.69rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .game-overlay.is-game-over {
+    padding: 4px;
+  }
+
+  .is-game-over .overlay-content {
+    padding: 7px 9px;
+  }
+
+  .is-game-over .overlay-content h2 {
+    margin: 2px 0;
+    font-size: 1.25rem;
+  }
+
+  .is-game-over .overlay-content p {
+    display: none;
+  }
+
+  .game-over-stats {
+    gap: 5px;
+    margin: 5px 0;
+  }
+
+  .game-over-stat {
+    gap: 4px;
+    padding: 5px 3px;
+  }
+
+  .game-over-stat-label {
+    font-size: 0.43rem;
+  }
+
+  .is-game-over .play-button {
+    padding: 6px 9px;
   }
 }
 
