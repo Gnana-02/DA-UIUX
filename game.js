@@ -18,6 +18,12 @@ const shieldTimeElement = document.querySelector("#shield-time");
 const completionMeter = document.querySelector("#completion-meter");
 const completionFill = document.querySelector("#completion-fill");
 const completionValueElement = document.querySelector("#completion-value");
+const bossHud = document.querySelector("#boss-hud");
+const bossPhaseElement = document.querySelector("#boss-phase");
+const bossInstructionElement = document.querySelector("#boss-instruction");
+const bossHealthMeter = document.querySelector("#boss-health-meter");
+const bossHealthFill = document.querySelector("#boss-health-fill");
+const bossHealthValueElement = document.querySelector("#boss-health-value");
 const timerElement = document.querySelector("#game-timer");
 const levelElement = document.querySelector("#game-level");
 const gameStatusCard = document.querySelector("#game-status-card");
@@ -43,6 +49,7 @@ const scoreProgress = document.querySelector("#objective-score-progress");
 const collectObjective = document.querySelector("#objective-collect");
 const collectProgress = document.querySelector("#objective-collect-progress");
 const touchControlButtons = [...document.querySelectorAll(".touch-key")];
+const touchFireButton = document.querySelector("#touch-fire");
 
 const width = canvas.width;
 const height = canvas.height;
@@ -57,6 +64,10 @@ const PLAYER_HITBOX_HEIGHT = 76;
 const PLAYER_HITBOX_OFFSET_Y = -2;
 const PLAYER_MAX_HEALTH = 3;
 const PLAYER_MAX_LIVES = 3;
+const BOSS_MAX_HEALTH = 16;
+const BOSS_PLAYER_SHOT_COOLDOWN = 0.28;
+const BOSS_WARNING_DURATION = 1.05;
+const BOSS_EXPOSED_DURATION = 1.5;
 const DAMAGE_COOLDOWN = 1.25;
 const LEVEL_THREE_JUMP_GRAVITY = 1500;
 const LEVEL_THREE_JUMP_DODGE_HEIGHT = 28;
@@ -92,6 +103,12 @@ const OBJECTIVE_SURVIVAL_SECONDS = 30;
 const OBJECTIVE_SCORE = 500;
 const OBJECTIVE_COLLECTIBLES = 3;
 const LEVEL_THREE_OBJECTIVE_REWARDS = 5;
+const BOSS_ATTACK_PATTERNS = ["fan", "rain", "ring"];
+const BOSS_ATTACK_LABELS = {
+  fan: "EMBER FAN VOLLEY",
+  rain: "CINDER RAIN",
+  ring: "ASHEN RING",
+};
 const MAX_PARTICLES = 96;
 const MAX_SHOCKWAVES = 8;
 const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -195,6 +212,25 @@ const enemySprites = ENEMY_VARIANTS.map((_, index) => createEnemySprite(index));
 let asteroids = [];
 let enemies = [];
 let collectibles = [];
+let playerProjectiles = [];
+let bossProjectiles = [];
+let playerShotCooldown = 0;
+const boss = {
+  active: false,
+  defeated: false,
+  x: width / 2,
+  y: -90,
+  width: 146,
+  height: 118,
+  health: BOSS_MAX_HEALTH,
+  mode: "inactive",
+  modeTime: 0,
+  pattern: "fan",
+  attackIndex: 0,
+  targetAngle: 0,
+  targetLanes: [],
+  hitFlash: 0,
+};
 const particles = [];
 const shockwaves = [];
 let score = 0;
@@ -1217,6 +1253,179 @@ function drawEnemy(enemy) {
   context.restore();
 }
 
+function drawBossTelegraph() {
+  if (!boss.active || boss.mode !== "telegraph") return;
+  const pulse = 0.35 + (Math.sin(animationTime * 18) + 1) * 0.2;
+  context.save();
+  context.lineWidth = 2;
+  context.setLineDash([7, 7]);
+  context.strokeStyle = `rgba(255, 164, 92, ${pulse})`;
+  if (boss.pattern === "fan") {
+    const length = Math.hypot(width, height);
+    context.beginPath();
+    context.moveTo(boss.x, boss.y + 24);
+    context.lineTo(
+      boss.x + Math.cos(boss.targetAngle) * length,
+      boss.y + 24 + Math.sin(boss.targetAngle) * length,
+    );
+    context.stroke();
+  } else if (boss.pattern === "rain") {
+    for (const laneX of boss.targetLanes) {
+      context.fillStyle = `rgba(255, 104, 67, ${pulse * 0.18})`;
+      context.fillRect(laneX - 18, 156, 36, height - 156);
+      context.strokeRect(laneX - 18, 156, 36, height - 156);
+    }
+  } else {
+    context.beginPath();
+    context.arc(boss.x, boss.y + 8, 92, 0, Math.PI * 2);
+    context.stroke();
+    context.setLineDash([]);
+    context.strokeStyle = "rgba(141, 245, 220, 0.85)";
+    context.beginPath();
+    context.moveTo(boss.x, boss.y + 8);
+    context.lineTo(
+      boss.x + Math.cos(boss.targetAngle) * 108,
+      boss.y + 8 + Math.sin(boss.targetAngle) * 108,
+    );
+    context.stroke();
+  }
+  context.restore();
+}
+
+function drawBoss() {
+  if (!boss.active) return;
+  const hover = Math.sin(animationTime * 2.8) * 4;
+  const shaking = boss.mode === "telegraph" ? Math.sin(animationTime * 36) * 2 : 0;
+  const lunge = boss.mode === "attack" ? 7 : 0;
+  const exposed = boss.mode === "exposed";
+  const pulse = 1 + Math.sin(animationTime * 7) * 0.045;
+  context.save();
+  context.translate(boss.x + shaking, boss.y + hover + lunge);
+  context.rotate(boss.mode === "attack" ? Math.sin(animationTime * 16) * 0.08 : 0);
+  context.scale(pulse, 1 / pulse);
+  context.shadowColor = boss.hitFlash > 0 ? "#fff5d6" : exposed ? "#83ffe0" : "#ff684c";
+  context.shadowBlur = boss.hitFlash > 0 ? 30 : exposed ? 26 : 20;
+
+  context.fillStyle = "#392139";
+  context.strokeStyle = "#ff9460";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(-44, -30);
+  context.lineTo(-92, -54);
+  context.lineTo(-76, -10);
+  context.lineTo(-94, 21);
+  context.lineTo(-48, 13);
+  context.closePath();
+  context.fill();
+  context.stroke();
+  context.beginPath();
+  context.moveTo(44, -30);
+  context.lineTo(92, -54);
+  context.lineTo(76, -10);
+  context.lineTo(94, 21);
+  context.lineTo(48, 13);
+  context.closePath();
+  context.fill();
+  context.stroke();
+
+  context.fillStyle = "#7b3540";
+  context.beginPath();
+  context.moveTo(-35, -39);
+  context.lineTo(-21, -71);
+  context.lineTo(-12, -43);
+  context.lineTo(0, -55);
+  context.lineTo(12, -43);
+  context.lineTo(21, -71);
+  context.lineTo(35, -39);
+  context.lineTo(43, 13);
+  context.lineTo(25, 45);
+  context.lineTo(0, 58);
+  context.lineTo(-25, 45);
+  context.lineTo(-43, 13);
+  context.closePath();
+  context.fill();
+  context.strokeStyle = "#ffc071";
+  context.lineWidth = 2;
+  context.stroke();
+
+  context.fillStyle = "#ffb76b";
+  context.beginPath();
+  context.moveTo(-30, -36);
+  context.lineTo(-47, -67);
+  context.lineTo(-18, -50);
+  context.closePath();
+  context.fill();
+  context.beginPath();
+  context.moveTo(30, -36);
+  context.lineTo(47, -67);
+  context.lineTo(18, -50);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#211a31";
+  context.beginPath();
+  context.ellipse(0, -11, 33, 25, 0, 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = exposed ? "#9dffe1" : "#e95e53";
+  context.lineWidth = 2;
+  context.stroke();
+  context.fillStyle = exposed ? "#aaffdf" : "#ff7652";
+  context.shadowColor = context.fillStyle;
+  context.shadowBlur = exposed ? 28 : 14;
+  context.beginPath();
+  context.moveTo(0, -34);
+  context.lineTo(22, -11);
+  context.lineTo(0, 13);
+  context.lineTo(-22, -11);
+  context.closePath();
+  context.fill();
+  context.fillStyle = "#fff4ca";
+  context.beginPath();
+  context.arc(0, -11, exposed ? 5 : 3, 0, Math.PI * 2);
+  context.fill();
+
+  context.shadowBlur = 0;
+  context.fillStyle = "#fff0bc";
+  context.beginPath();
+  context.ellipse(-20, -34, 5, 2.5, -0.18, 0, Math.PI * 2);
+  context.ellipse(20, -34, 5, 2.5, 0.18, 0, Math.PI * 2);
+  context.fill();
+  context.restore();
+}
+
+function drawBossProjectiles() {
+  for (const projectile of bossProjectiles) {
+    context.save();
+    context.shadowColor = projectile.color;
+    context.shadowBlur = 14;
+    context.fillStyle = projectile.color;
+    context.beginPath();
+    context.arc(projectile.x, projectile.y, projectile.radius, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "rgba(255, 241, 199, 0.9)";
+    context.beginPath();
+    context.arc(projectile.x - projectile.radius * 0.25, projectile.y - projectile.radius * 0.25, projectile.radius * 0.38, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+}
+
+function drawPlayerProjectiles() {
+  for (const projectile of playerProjectiles) {
+    context.save();
+    context.shadowColor = "#8fffea";
+    context.shadowBlur = 12;
+    context.strokeStyle = "#b9fff0";
+    context.lineWidth = 4;
+    context.lineCap = "round";
+    context.beginPath();
+    context.moveTo(projectile.x, projectile.y + 9);
+    context.lineTo(projectile.x, projectile.y - 7);
+    context.stroke();
+    context.restore();
+  }
+}
+
 function drawLevelThreeGroundHazards(levelTime) {
   LEVEL_THREE_GROUND_HAZARDS.forEach((vertices, poolIndex) => {
     const lava = context.createLinearGradient(0, 420, 0, height);
@@ -1397,6 +1606,10 @@ function drawScene() {
   for (const asteroid of asteroids) drawAsteroid(asteroid);
   for (const enemy of enemies) drawEnemy(enemy);
   for (const collectible of collectibles) drawCollectible(collectible);
+  drawBossTelegraph();
+  drawBoss();
+  drawBossProjectiles();
+  drawPlayerProjectiles();
   drawEffects();
   if (currentLevel >= 3) drawLevelThreeAbilityHud();
   drawPlayer();

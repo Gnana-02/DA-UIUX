@@ -382,8 +382,86 @@ canvas {
   aspect-ratio: 8 / 5;
 }
 
+.boss-hud {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  left: 50%;
+  display: grid;
+  width: min(360px, calc(100% - 32px));
+  gap: 7px;
+  padding: 10px 13px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(255, 170, 104, 0.48);
+  border-radius: 9px;
+  background: linear-gradient(135deg, rgba(33, 17, 26, 0.94), rgba(15, 17, 35, 0.92));
+  box-shadow: 0 0 20px rgba(255, 86, 59, 0.2), inset 0 1px rgba(255, 226, 190, 0.08);
+}
+
+.boss-hud[hidden] {
+  display: none;
+}
+
+.boss-hud-heading,
+.boss-hud-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.boss-name,
+.boss-health-value {
+  color: #ffe0ac;
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+}
+
+.boss-phase {
+  color: #ffb184;
+  font-family: var(--mono);
+  font-size: 0.57rem;
+  text-align: right;
+}
+
+.boss-phase[data-state="exposed"] {
+  color: #9af0d0;
+  text-shadow: 0 0 8px rgba(120, 255, 210, 0.7);
+}
+
+.boss-health-meter {
+  height: 9px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 209, 157, 0.28);
+  border-radius: 999px;
+  background: rgba(8, 9, 20, 0.86);
+}
+
+.boss-health-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ff634f, #ffbd68 65%, #fff0b0);
+  box-shadow: 0 0 9px rgba(255, 111, 71, 0.78);
+  transition: width 180ms ease;
+}
+
+.boss-hud-footer {
+  color: #c4bdc8;
+  font-size: 0.62rem;
+}
+
+.boss-health-value {
+  color: #f5d7c0;
+  white-space: nowrap;
+}
+
 .game-overlay {
   position: absolute;
+  z-index: 4;
   inset: 0;
   display: grid;
   align-items: center;
@@ -432,7 +510,7 @@ canvas {
 
 .pause-banner {
   position: absolute;
-  z-index: 2;
+  z-index: 5;
   inset: 0;
   display: none;
   align-content: center;
@@ -748,6 +826,10 @@ canvas {
   -webkit-user-select: none;
 }
 
+.touch-key[hidden] {
+  display: none;
+}
+
 .touch-key:active,
 .touch-key.is-pressed {
   transform: translateY(1px);
@@ -786,6 +868,24 @@ canvas {
   font-family: var(--mono);
   font-size: 0.72rem;
   letter-spacing: 0.08em;
+}
+
+.touch-fire {
+  width: 72px;
+  height: 52px;
+  border-color: rgba(255, 134, 101, 0.56);
+  color: #ffd2b8;
+  background: linear-gradient(145deg, rgba(117, 52, 47, 0.96), rgba(67, 31, 43, 0.96));
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+}
+
+.touch-fire:active,
+.touch-fire.is-pressed {
+  border-color: rgba(255, 181, 133, 0.88);
+  color: #fff3e1;
+  background: linear-gradient(145deg, #bd5b48, #8b3c48);
 }
 
 .touch-help {
@@ -893,6 +993,22 @@ canvas {
 
   .game-overlay {
     padding: 18px;
+  }
+
+  .boss-hud {
+    top: 8px;
+    gap: 5px;
+    padding: 7px 9px;
+  }
+
+  .boss-name,
+  .boss-health-value {
+    font-size: 0.56rem;
+  }
+
+  .boss-phase,
+  .boss-hud-footer {
+    font-size: 0.5rem;
   }
 
   .game-overlay.is-game-over,

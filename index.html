@@ -125,12 +125,34 @@
             id="game-canvas"
             width="800"
             height="500"
-            aria-label="Asteroid dodge game. Use the arrow keys, W, A, S, and D, or the on-screen controls to move; hold Shift or Run to sprint. In Level 3, press Space to jump or double jump, E for a speed boost, and Q for a defensive shield."
+            aria-label="Asteroid dodge game. Use the arrow keys, W, A, S, and D, or the on-screen controls to move; hold Shift or Run to sprint. In Level 3, press Space to jump or double jump, E for a speed boost, Q for a defensive shield, and X to fire at the boss."
             aria-describedby="game-help"
           >
             Your browser does not support HTML5 Canvas. Use a modern browser to
             play Asteroid Dodge.
           </canvas>
+          <div class="boss-hud" id="boss-hud" hidden>
+            <div class="boss-hud-heading">
+              <span class="boss-name">EMBERFALL WARDEN</span>
+              <span class="boss-phase" id="boss-phase">ENTERING THE ARENA</span>
+            </div>
+            <div
+              class="boss-health-meter"
+              id="boss-health-meter"
+              role="meter"
+              aria-label="Emberfall Warden health"
+              aria-valuemin="0"
+              aria-valuemax="16"
+              aria-valuenow="16"
+              aria-valuetext="16 of 16 boss health"
+            >
+              <span class="boss-health-fill" id="boss-health-fill"></span>
+            </div>
+            <div class="boss-hud-footer">
+              <span id="boss-instruction">Fire with X when the core is exposed</span>
+              <span class="boss-health-value" id="boss-health-value">16 / 16</span>
+            </div>
+          </div>
           <div class="game-overlay" id="game-overlay">
             <div class="overlay-content">
               <span class="overlay-kicker" id="overlay-kicker">READY, PILOT?</span>
@@ -168,7 +190,8 @@
             <button class="touch-key" id="touch-right" type="button" data-control-key="arrowright" aria-label="Move right" aria-pressed="false">→</button>
           </div>
           <button class="touch-key touch-run" id="touch-run" type="button" data-control-key="shift" aria-label="Run" aria-pressed="false">RUN</button>
-          <p class="touch-help">Hold directions to move. Hold RUN to sprint.</p>
+          <button class="touch-key touch-fire" id="touch-fire" type="button" data-control-key="x" aria-label="Fire at boss" aria-pressed="false" hidden>FIRE</button>
+          <p class="touch-help">Hold directions to move. Hold RUN to sprint. Fire with X during the boss battle.</p>
         </section>
 
         <section class="mission-tracker" aria-label="Mission objectives">
@@ -201,7 +224,7 @@
             <span class="key-hint key-letter">S</span><span class="key-hint key-letter">D</span>
             <span class="help-label">to move</span>
             <span class="help-label">hold Shift to run</span>
-            <span class="help-label">Level 3: Space jump/double jump, E boost, Q shield</span>
+            <span class="help-label">Level 3: Space jump, E boost, Q shield, X fire at the boss</span>
           </p>
           <p class="objective"><span aria-hidden="true">✦</span> Dodge. Collect rewards. Beat your best.</p>
         </footer>
